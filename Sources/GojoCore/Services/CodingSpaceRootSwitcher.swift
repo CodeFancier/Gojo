@@ -126,7 +126,7 @@ public final class CodingSpaceRootSwitcher: @unchecked Sendable {
                 try updateRegistration(from: space.oldURL, to: space.newURL)
                 moved.append(space)
             } catch {
-                failures.append(RootSwitchMoveResult(space: space, error: "\(error)"))
+                failures.append(RootSwitchMoveResult(space: space, error: error.localizedDescription))
             }
         }
         onProgress?(.moving(completed: total, total: total))
@@ -166,7 +166,7 @@ public final class CodingSpaceRootSwitcher: @unchecked Sendable {
                 try updateRegistration(from: space.oldURL, to: space.newURL)
                 moved.append(space)
             } catch {
-                failures.append(RootSwitchMoveResult(space: space, error: "\(error)"))
+                failures.append(RootSwitchMoveResult(space: space, error: error.localizedDescription))
             }
         }
         onProgress?(.moving(completed: spaces.count, total: spaces.count))

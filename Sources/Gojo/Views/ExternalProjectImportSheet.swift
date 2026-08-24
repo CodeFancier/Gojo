@@ -30,6 +30,14 @@ struct ExternalProjectImportSheet: View {
                     projectList(plans)
                     countingRow
                     memorySection
+                } else if let error = session.errorMessage {
+                    // 检测失败：报错代替转圈，让窗看起来是「失败了」而非「卡住了」。
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .font(.callout)
+                        .foregroundStyle(Color.warmAmber)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.surface))
                 } else {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
@@ -49,7 +57,7 @@ struct ExternalProjectImportSheet: View {
 
             progressSection
 
-            if let error = session?.errorMessage {
+            if let error = session?.errorMessage, session?.plan != nil {
                 Text(error).font(.callout).foregroundStyle(Color.warmAmber)
             }
             outcomeSection
@@ -209,7 +217,7 @@ struct ExternalProjectImportSheet: View {
             case .moving(let name, let completed, let total):
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text("正在导入\(name.isEmpty ? "" : " \(name)")（\(completed + 1)/\(total)）…")
+                    Text("正在导入\(name.isEmpty ? "" : " \(name)")（\(min(completed + 1, total))/\(total)）…")
                         .font(.caption)
                         .foregroundStyle(Color.textTertiary)
                 }

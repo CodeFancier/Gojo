@@ -48,7 +48,7 @@ final class AppState: ObservableObject {
     /// 瞬时操作：同步执行后立即 reload。
     func run(_ action: () throws -> Void) {
         do { try action(); reload() }
-        catch { errorMessage = "\(error)" }
+        catch { errorMessage = error.localizedDescription }
     }
 
     // MARK: 异步执行
@@ -70,7 +70,7 @@ final class AppState: ObservableObject {
                 try work()
                 failureMessage = nil
             } catch {
-                failureMessage = "\(error)"
+                failureMessage = error.localizedDescription
             }
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -184,7 +184,7 @@ final class AppState: ObservableObject {
                 DispatchQueue.main.async {
                     guard let self, self.codingSpaceRootSwitchSession?.id == sessionID else { return }
                     self.codingSpaceRootSwitchSession?.executing = false
-                    self.codingSpaceRootSwitchSession?.errorMessage = "\(error)"
+                    self.codingSpaceRootSwitchSession?.errorMessage = error.localizedDescription
                     // 根路径切换抛错前可能已有空间搬完，刷新列表反映实际状态。
                     self.reload()
                 }
@@ -224,7 +224,7 @@ final class AppState: ObservableObject {
                 DispatchQueue.main.async {
                     guard let self, self.codingSpaceRootSwitchSession?.id == sessionID else { return }
                     self.codingSpaceRootSwitchSession?.executing = false
-                    self.codingSpaceRootSwitchSession?.errorMessage = "\(error)"
+                    self.codingSpaceRootSwitchSession?.errorMessage = error.localizedDescription
                 }
             }
         }
@@ -312,7 +312,7 @@ final class AppState: ObservableObject {
             guard let picked = pickFolder(message: "选择编码空间根目录（项目将导入其下）") else { return }
             root = picked
             do { try manager.setCodingSpaceRoot(picked) }
-            catch { errorMessage = "\(error)"; return }
+            catch { errorMessage = error.localizedDescription; return }
             reload()
         }
         guard let urls = pickFolders(message: "选择要导入的项目文件夹（可多选）"),
@@ -360,7 +360,7 @@ final class AppState: ObservableObject {
                 GojoLog.info("检测失败：\(error)")
                 DispatchQueue.main.async {
                     guard let self, self.externalProjectImportSession?.id == sessionID else { return }
-                    self.externalProjectImportSession?.errorMessage = "\(error)"
+                    self.externalProjectImportSession?.errorMessage = error.localizedDescription
                 }
             }
         }
@@ -394,7 +394,7 @@ final class AppState: ObservableObject {
                 plans, migrateMemory: migrateMemory, onProgress: onProgress)
             DispatchQueue.main.async {
                 guard let self else { return }
-                if outcome.isComplete {
+                if outcome.isComplete, self.externalProjectImportSession?.id == sessionID {
                     self.externalProjectImportSession = nil
                 } else if self.externalProjectImportSession?.id == sessionID {
                     self.externalProjectImportSession?.executing = false
@@ -428,6 +428,8 @@ final class AppState: ObservableObject {
                 } else {
                     self.externalProjectImportSession?.outcome = newOutcome
                 }
+                // 补搬建成的空间要即时出现在首页列表。
+                self.reload()
             }
         }
     }
@@ -506,7 +508,7 @@ final class AppState: ObservableObject {
                 DispatchQueue.main.async {
                     guard let self, self.codingSpaceRenameSession?.id == sessionID else { return }
                     self.codingSpaceRenameSession?.migrating = false
-                    self.codingSpaceRenameSession?.errorMessage = "\(error)"
+                    self.codingSpaceRenameSession?.errorMessage = error.localizedDescription
                 }
             }
         }
@@ -555,7 +557,7 @@ final class AppState: ObservableObject {
             codingSpaceDeletionSession = CodingSpaceDeletionSession(
                 space: space, tasks: items.map { CodingSpaceDeletionTask(item: $0) })
         } catch {
-            errorMessage = "\(error)"
+            errorMessage = error.localizedDescription
         }
     }
     func dismissCodingSpaceDeletion() {
@@ -732,7 +734,7 @@ final class AppState: ObservableObject {
     func resumeSession(projectURL: URL, kind: AgentKind, sessionId: String) {
         let term = terminalPreference
         do { try launcher.resume(kind, sessionId: sessionId, cwd: projectURL, terminal: term) }
-        catch { errorMessage = "\(error)" }
+        catch { errorMessage = error.localizedDescription }
     }
 
     // MARK: 搜索根目录下的已存在项目
@@ -804,7 +806,7 @@ final class AppState: ObservableObject {
                         self?.updateScanResult(result.id, in: sessionID, status: .registered)
                     }
                 } catch {
-                    let msg = "\(error)"
+                    let msg = error.localizedDescription
                     DispatchQueue.main.async {
                         self?.updateScanResult(result.id, in: sessionID, status: .failed(msg))
                     }

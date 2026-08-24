@@ -28,6 +28,9 @@ public protocol AgentMemoryMigrator: Sendable {
     /// 每处理完一个单位回调一次（含失败，进度不卡死）。
     func migrate(_ moves: [(old: URL, new: URL)],
                  onUnitComplete: (@Sendable () -> Void)?) -> [AgentMigrationItemResult]
+    /// 丢弃流程内缓存（如 Codex 的会话扫描结果）。新流程入口调用，
+    /// 保证统计/迁移基于当下磁盘状态而非上一流程的快照。
+    func invalidateCaches()
 }
 
 public extension AgentMemoryMigrator {
@@ -35,6 +38,9 @@ public extension AgentMemoryMigrator {
     func migrate(_ moves: [(old: URL, new: URL)]) -> [AgentMigrationItemResult] {
         migrate(moves, onUnitComplete: nil)
     }
+
+    /// 无状态迁移器（如 Claude，每次现查磁盘）无需失效。
+    func invalidateCaches() {}
 }
 
 // MARK: - Claude（目录搬运）
@@ -116,7 +122,8 @@ public struct ClaudeMemoryMigrator: @unchecked Sendable, AgentMemoryMigrator {
                 }
             } catch {
                 results.append(AgentMigrationItemResult(
-                    kind: .claude, description: oldDir.lastPathComponent, error: "\(error)"))
+                    kind: .claude, description: oldDir.lastPathComponent,
+                    error: error.localizedDescription))
             }
             onUnitComplete?()
         }
@@ -204,6 +211,11 @@ public final class CodexMemoryMigrator: @unchecked Sendable, AgentMemoryMigrator
     }
 
     /// 全量扫描一遍（文件枚举 + 首行 cwd 解析），之后走缓存。
+    /// invalidateCaches 由流程入口调用（见协议注释）。
+    public func invalidateCaches() {
+        scanCache = nil
+    }
+
     private func scannedSessions() -> [(file: URL, cwd: String?)] {
         if let scanCache { return scanCache }
         let start = Date()
@@ -247,7 +259,8 @@ public final class CodexMemoryMigrator: @unchecked Sendable, AgentMemoryMigrator
                 _ = try rewriteSessionFile(file, from: cwd, to: newCWD)
             } catch {
                 results.append(AgentMigrationItemResult(
-                    kind: .codex, description: file.lastPathComponent, error: "\(error)"))
+                    kind: .codex, description: file.lastPathComponent,
+                    error: error.localizedDescription))
             }
             onUnitComplete?()
         }
@@ -371,6 +384,10 @@ public struct AgentMemoryMigrationService: @unchecked Sendable {
         var out: [AgentKind: AgentMigrationPlan] = [:]
         for migrator in migrators { out[migrator.kind] = migrator.plan(moves) }
         return out
+    }
+
+    public func invalidateCaches() {
+        for migrator in migrators { migrator.invalidateCaches() }
     }
 
     /// 聚合执行：分母 = 各 agent 单位数之和，每完成一个单位回调一次递增后的进度。

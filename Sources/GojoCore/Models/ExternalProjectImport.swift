@@ -72,9 +72,12 @@ public struct ExternalProjectImportItemOutcome: Sendable, Equatable, Identifiabl
 /// 批量导入执行结果；存在失败项时可幂等重试（补搬失败项目 + 重转全部记忆）。
 public struct ExternalProjectImportOutcome: Sendable, Equatable {
     public let items: [ExternalProjectImportItemOutcome]
+    /// 确认时的记忆转载选择——重试沿用同一选择，不能替用户开启或关闭。
+    public let migrateMemory: Bool
 
-    public init(items: [ExternalProjectImportItemOutcome]) {
+    public init(items: [ExternalProjectImportItemOutcome], migrateMemory: Bool) {
         self.items = items
+        self.migrateMemory = migrateMemory
     }
 
     public var isComplete: Bool { items.allSatisfy(\.isComplete) }

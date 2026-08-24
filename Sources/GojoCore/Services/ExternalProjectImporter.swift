@@ -30,6 +30,10 @@ public final class ExternalProjectImporter: @unchecked Sendable {
         throws -> [ExternalProjectImportPlan] {
         let rootStd = root.standardizedFileURL
         GojoLog.info("导入检测开始：\(sources.count) 个项目，根目录 \(rootStd.path)")
+        // 新流程入口：丢弃上一流程的 Codex 会话扫描缓存（常驻 importer，
+        // 不清则两次导入之间新增的会话会被漏统计、漏转载）。
+        migration.invalidateCaches()
+        try validateNoNestedSources(sources)
         var usedNames: Set<String> = []
         var plans: [ExternalProjectImportPlan] = []
         for (index, source) in sources.enumerated() {
@@ -93,6 +97,8 @@ public final class ExternalProjectImporter: @unchecked Sendable {
         var items: [ExternalProjectImportItemOutcome] = []
         let total = plans.count
         GojoLog.info("导入执行开始：\(total) 项，转载记忆=\(migrateMemory)")
+        // 流程（planImports 起）缓存的扫描结果到此复用完毕，交还新鲜度。
+        defer { migration.invalidateCaches() }
         for (index, plan) in plans.enumerated() {
             onProgress?(.moving(name: plan.folderName, completed: index, total: total))
             // 计划与执行之间磁盘可能变化，防御性复查目标冲突。
@@ -118,11 +124,11 @@ public final class ExternalProjectImporter: @unchecked Sendable {
             } catch {
                 GojoLog.info("导入 [\(index + 1)/\(total)] \(plan.folderName) 失败：\(error)")
                 items.append(ExternalProjectImportItemOutcome(
-                    plan: plan, importError: "\(error)"))
+                    plan: plan, importError: error.localizedDescription))
             }
         }
         onProgress?(.moving(name: "", completed: total, total: total))
-        return ExternalProjectImportOutcome(items: items)
+        return ExternalProjectImportOutcome(items: items, migrateMemory: migrateMemory)
     }
 
     /// 幂等重试：对导入失败的项目再搬一次（旧处已不在则视为无需处理），
@@ -131,9 +137,12 @@ public final class ExternalProjectImporter: @unchecked Sendable {
                       onProgress: (@Sendable (ExternalImportProgress) -> Void)? = nil)
         -> ExternalProjectImportOutcome {
         var items: [ExternalProjectImportItemOutcome] = []
+        let migrateMemory = outcome.migrateMemory
         let pending = outcome.importFailures.map(\.plan)
         let succeeded = outcome.items.filter { $0.importError == nil }.map(\.plan)
         let total = pending.count
+        // 重试是独立流程入口（距初次导入可能已久），扫描缓存作废重扫。
+        migration.invalidateCaches()
         for (index, plan) in pending.enumerated() {
             onProgress?(.moving(name: plan.folderName, completed: index, total: total))
             // 幂等：旧处已不在 = 上次实际已成功（或被外部移动），不再碰。
@@ -148,12 +157,16 @@ public final class ExternalProjectImporter: @unchecked Sendable {
                 items.append(ExternalProjectImportItemOutcome(plan: plan))
             } catch {
                 items.append(ExternalProjectImportItemOutcome(
-                    plan: plan, importError: "\(error)"))
+                    plan: plan, importError: error.localizedDescription))
             }
         }
         onProgress?(.moving(name: "", completed: total, total: total))
 
         // 已建成空间（含本次补搬成功的）按原批顺序记忆重转，结果覆盖归位。
+        // 沿用确认时的转载开关——用户没勾转载就不能趁重试替用户转。
+        guard migrateMemory else {
+            return ExternalProjectImportOutcome(items: items, migrateMemory: false)
+        }
         var doneByID = Dictionary(uniqueKeysWithValues: succeeded.map { ($0.id, $0) })
         for item in items where item.importError == nil { doneByID[item.plan.id] = item.plan }
         for original in outcome.items {
@@ -168,7 +181,7 @@ public final class ExternalProjectImporter: @unchecked Sendable {
                     plan: plan, migrationResults: results))
             }
         }
-        return ExternalProjectImportOutcome(items: items)
+        return ExternalProjectImportOutcome(items: items, migrateMemory: true)
     }
 
     // MARK: 私有
@@ -193,6 +206,19 @@ public final class ExternalProjectImporter: @unchecked Sendable {
         }
     }
 
+    /// 同批来源不得互相嵌套（选了 Foo 又选 Foo/sub）：外层搬走后内层跟着
+    /// 消失，必然失败。命中时报外层路径。选择面板阶段就该拦下。
+    private func validateNoNestedSources(_ sources: [URL]) throws {
+        let paths = sources.map { $0.standardizedFileURL.path }
+        for outer in paths {
+            for inner in paths where inner != outer {
+                if inner.hasPrefix(outer + "/") {
+                    throw WorkspaceError.importSourceNested(outer)
+                }
+            }
+        }
+    }
+
     /// 来源安全校验：须为现存目录，且不得是家/根目录、根目录自身或其内
     /// （那属于「搜索已存在项目」的领域）、公共空间内（仓库被软链引用，
     /// 搬走断链）、任何已登记编码空间内或其自身（防搬走别的空间的成员/清单）。
@@ -211,6 +237,11 @@ public final class ExternalProjectImporter: @unchecked Sendable {
         }
         if source.path == root.path || source.path.hasPrefix(root.path + "/") {
             throw WorkspaceError.importSourceInsideRoot(source.path)
+        }
+        // 反向包含：根目录在来源里（如选了根目录的父目录）——把目录搬进
+        // 自己的子树，文件系统层面就不成立，提前拦下。
+        if root.path.hasPrefix(source.path + "/") {
+            throw WorkspaceError.importSourceContainsRoot(source.path)
         }
 
         if let publicPath = store.loadIndex().publicSpacePath {

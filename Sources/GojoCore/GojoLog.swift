@@ -10,11 +10,16 @@ public enum GojoLog {
         return f
     }()
 
+    /// DateFormatter 非线程安全且这里静态共享——调用方不保证同队列，串行化。
+    private static let lock = NSLock()
+
     private static let fileURL: URL = FileManager.default
         .homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Logs/Gojo/app.log")
 
     public static func info(_ message: String) {
+        lock.lock()
+        defer { lock.unlock() }
         let line = "[Gojo \(formatter.string(from: Date()))] \(message)"
         print(line)
         writeToFile(line)

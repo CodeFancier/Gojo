@@ -257,4 +257,62 @@ final class ExternalProjectImportTests: XCTestCase {
         let again = importer.retry(retried)
         XCTAssertTrue(again.isComplete)
     }
+
+    /// 确认时没勾记忆转载，重试补搬成功后也绝不能替用户转。
+    func testRetryHonorsMigrationSwitchOff() throws {
+        try setUpFixture()
+        let app = try makeExternalGitProject(named: "app")
+        try makeClaudeMemory(home, projectPath: app.path)
+        let plan = try planOne(app)
+        // 目标被占 → 失败；解除后重试。
+        try fm.createDirectory(at: plan.destination, withIntermediateDirectories: true)
+        let outcome = importer.importProjects([plan], migrateMemory: false)
+        XCTAssertFalse(outcome.isComplete)
+
+        try fm.removeItem(at: plan.destination)
+        let retried = importer.retry(outcome)
+
+        XCTAssertTrue(retried.isComplete)
+        // 开关关着：空间建好，但记忆留在原路径主键下。
+        XCTAssertTrue(fm.fileExists(atPath: claudeDir(home, for: app.path)
+            .appendingPathComponent("memory/a.md").path))
+        XCTAssertFalse(fm.fileExists(atPath: claudeDir(home, for: plan.destination.path).path))
+    }
+
+    /// 选了包含根目录的文件夹（如根目录的父目录）：搬进自己的子树，拦下。
+    func testPlanRejectsSourceContainingRoot() throws {
+        try setUpFixture()
+        XCTAssertThrowsError(try importer.planImports(of: [sandbox], underRoot: root)) {
+            XCTAssertEqual($0 as? WorkspaceError,
+                           .importSourceContainsRoot(sandbox.standardizedFileURL.path))
+        }
+    }
+
+    /// 同批选了 Foo 又选 Foo/sub：外层搬走后内层跟着消失，计划阶段拦下。
+    func testPlanRejectsNestedBatchSelection() throws {
+        try setUpFixture()
+        let outer = try makeExternalPlainProject(named: "work")
+        let inner = outer.appendingPathComponent("sub", isDirectory: true)
+        try fm.createDirectory(at: inner, withIntermediateDirectories: true)
+
+        XCTAssertThrowsError(try importer.planImports(of: [outer, inner], underRoot: root)) {
+            XCTAssertEqual($0 as? WorkspaceError,
+                           .importSourceNested(outer.standardizedFileURL.path))
+        }
+    }
+
+    /// 显示处统一取 localizedDescription；锁定该通路输出中文文案而非英文
+    /// case 名（`"\(error)"` 插值不走 errorDescription——既往事故）。
+    func testErrorDescriptionsReachLocalizedDescription() {
+        let cases: [(error: WorkspaceError, keyword: String)] = [
+            (.importSourceInsideRoot("/tmp/x"), "搜索已存在项目"),
+            (.importSourceTooBroad("/tmp/x"), "家目录"),
+            (.importSourceNested("/tmp/x"), "嵌套"),
+            (.codingSpaceNotFound("/tmp/x"), "编码空间不存在"),
+        ]
+        for (error, keyword) in cases {
+            XCTAssertTrue(error.localizedDescription.contains(keyword),
+                          "「\(error.localizedDescription)」应含「\(keyword)」")
+        }
+    }
 }

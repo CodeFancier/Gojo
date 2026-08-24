@@ -25,12 +25,17 @@ public enum WorkspaceError: Error, Equatable {
     case importSourceInsidePublicSpace(String)
     /// 来源是已登记编码空间自身或其内（防搬走别的空间的成员/清单）。
     case importSourceInsideCodingSpace(String)
+    /// 编码空间根目录在来源文件夹里（搬进自己的子树，不成立）。
+    case importSourceContainsRoot(String)
+    /// 同批来源互相嵌套（外层搬走后内层跟着消失）。
+    case importSourceNested(String)
     case importSourceMissing(String)
 }
 
 extension WorkspaceError: LocalizedError {
-    /// 所有错误的中文描述——窗内 `\(error)` 直接取这里的文案，
-    /// 没有它用户只会看到英文 case 名（如 unsafeImportSource("…")）。
+    /// 所有错误的中文描述。显示处必须取 `error.localizedDescription`
+    /// （NSError 桥接会走这里）——`"\(error)"` 插值输出的是英文 case 名
+    /// （如 importSourceInsideRoot("…")），不走这里。
     public var errorDescription: String? {
         switch self {
         case .noPublicSpace:
@@ -73,6 +78,10 @@ extension WorkspaceError: LocalizedError {
             return "无法导入 \(path)：这个文件夹在公共空间内，搬走会断开编码空间的引用"
         case .importSourceInsideCodingSpace(let path):
             return "无法导入 \(path)：这个文件夹已是编码空间或在某个编码空间内"
+        case .importSourceContainsRoot(let path):
+            return "无法导入 \(path)：编码空间根目录在这个文件夹里，请选择更具体的子文件夹"
+        case .importSourceNested(let path):
+            return "无法导入 \(path)：它与同批另一项嵌套（包含或被包含），请只选其中一层"
         case .importSourceMissing(let path):
             return "来源文件夹不存在：\(path)"
         }
