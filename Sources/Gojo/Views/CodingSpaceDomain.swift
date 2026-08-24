@@ -82,12 +82,19 @@ struct DomainTopBar: View {
                 }
                 if let onImport {
                     Button(action: onImport) {
-                        Image(systemName: "square.and.arrow.down")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Color.textTertiary)
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.down.folder")
+                                .font(.system(size: 10, weight: .medium))
+                            Text("导入项目")
+                                .font(.system(size: 11, weight: .medium))
+                        }
+                        .foregroundStyle(Color.textSecondary)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Color.surface, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.cardStroke))
                     }
                     .buttonStyle(.borderless)
-                    .help("导入项目（把空间外的文件夹搬进来，可一并迁移助手记忆）")
+                    .help("把空间外的文件夹导入本空间，可一并迁移助手记忆")
                 }
             }
             Spacer()
