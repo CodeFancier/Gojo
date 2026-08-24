@@ -16,14 +16,13 @@ struct CodingSpaceDomain: View {
     var body: some View {
         VStack(spacing: 0) {
             DomainTopBar(title: space.lastPathComponent, memoryURL: space,
-                         onRename: { state.startCodingSpaceRename(space) },
-                         onImport: { state.chooseAndImportExternalProject(into: space) })
+                         onRename: { state.startCodingSpaceRename(space) })
 
             ScrollView {
                 let members = state.members(in: space)
                 let pendingMembers = state.pendingMembers(in: space)
                 if members.isEmpty && pendingMembers.isEmpty {
-                    Text("空间里还没有仓库，从下方公共项目栏拖入项目，点顶部按钮导入外部项目，或在访达里放入现有仓库")
+                    Text("空间里还没有仓库，从下方公共项目栏拖入项目，或在访达里放入现有仓库")
                         .font(.system(size: 12)).foregroundStyle(Color.textMuted)
                         .frame(maxWidth: .infinity).padding(.top, 60)
                 } else {
@@ -57,8 +56,6 @@ struct DomainTopBar: View {
     var memoryURL: URL? = nil
     /// 传入则在标题旁显示重命名按钮（编码空间）。
     var onRename: (() -> Void)? = nil
-    /// 传入则在标题旁显示导入项目按钮（编码空间）。
-    var onImport: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 10) {
@@ -79,22 +76,6 @@ struct DomainTopBar: View {
                     }
                     .buttonStyle(.borderless)
                     .help("重命名编码空间（可一并转载助手记忆）")
-                }
-                if let onImport {
-                    Button(action: onImport) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "arrow.down.folder")
-                                .font(.system(size: 10, weight: .medium))
-                            Text("导入项目")
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .foregroundStyle(Color.textSecondary)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Color.surface, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.cardStroke))
-                    }
-                    .buttonStyle(.borderless)
-                    .help("把空间外的文件夹导入本空间，可一并迁移助手记忆")
                 }
             }
             Spacer()

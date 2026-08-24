@@ -46,18 +46,32 @@ struct ShelfView: View {
                 .padding(.bottom, authorBottomPadding)
         }
         .overlay(alignment: .topTrailing) {
-            Button {
-                state.startWorkspaceScan()
-            } label: {
-                Label("搜索已存在项目", systemImage: "rectangle.and.text.magnifyingglass")
-                    .labelStyle(.iconOnly)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Color.textSecondary)
-                    .padding(8)
-                    .background(Color.lightBlue.opacity(0.12), in: Circle())
+            HStack(spacing: 10) {
+                Button {
+                    state.chooseAndImportExternalProject()
+                } label: {
+                    Label("导入项目", systemImage: "arrow.down.folder")
+                        .labelStyle(.iconOnly)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Color.textSecondary)
+                        .padding(8)
+                        .background(Color.lightBlue.opacity(0.12), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("把空间外的项目文件夹导入某个编码空间，可一并迁移助手记忆")
+                Button {
+                    state.startWorkspaceScan()
+                } label: {
+                    Label("搜索已存在项目", systemImage: "rectangle.and.text.magnifyingglass")
+                        .labelStyle(.iconOnly)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Color.textSecondary)
+                        .padding(8)
+                        .background(Color.lightBlue.opacity(0.12), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("搜索编码空间根目录下的已存在项目，登记为独立编码空间")
             }
-            .buttonStyle(.plain)
-            .help("搜索编码空间根目录下的已存在项目，登记为独立编码空间")
             .padding(.trailing, 16)
             .padding(.top, 12)
         }

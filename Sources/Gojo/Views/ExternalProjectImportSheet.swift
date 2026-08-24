@@ -18,17 +18,25 @@ struct ExternalProjectImportSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("导入项目").font(.title2.bold())
-            if let plan = session?.plan {
-                HStack(spacing: 8) {
-                    Text(plan.source.homeAbbreviatedPath)
-                        .lineLimit(1).truncationMode(.middle)
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text(plan.destination.homeAbbreviatedPath)
+            if let session {
+                targetRow(session)
+                if let plan = session.plan {
+                    HStack(spacing: 8) {
+                        Text(plan.source.homeAbbreviatedPath)
+                            .lineLimit(1).truncationMode(.middle)
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(plan.destination.homeAbbreviatedPath)
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                    .font(.callout)
+                    .foregroundStyle(Color.textSecondary)
+                } else {
+                    Text(session.source.homeAbbreviatedPath)
+                        .font(.callout)
+                        .foregroundStyle(Color.textSecondary)
                         .lineLimit(1).truncationMode(.middle)
                 }
-                .font(.callout)
-                .foregroundStyle(Color.textSecondary)
             }
 
             modeSection
@@ -57,6 +65,51 @@ struct ExternalProjectImportSheet: View {
         }
         .padding(20)
         .frame(width: 460)
+    }
+
+    // MARK: 目标空间
+
+    /// 目标编码空间行：窗内可切换（执行中/完成后锁定），切换后重算计划。
+    private func targetRow(_ session: ExternalProjectImportSession) -> some View {
+        HStack(spacing: 8) {
+            Text("导入到")
+                .font(.callout)
+                .foregroundStyle(Color.textTertiary)
+            Menu {
+                ForEach(state.codingSpaces, id: \.self) { space in
+                    Button {
+                        state.setImportTarget(space)
+                    } label: {
+                        if space == session.targetSpace {
+                            Label(space.lastPathComponent, systemImage: "checkmark")
+                        } else {
+                            Text(space.lastPathComponent)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "folder")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.lightBlue)
+                    Text(session.targetSpace.lastPathComponent)
+                        .font(.callout)
+                        .foregroundStyle(Color.textSecondary)
+                        .lineLimit(1).truncationMode(.middle)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Color.textTertiary)
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .disabled(session.executing || session.outcome != nil)
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.surface))
     }
 
     // MARK: 导入形态

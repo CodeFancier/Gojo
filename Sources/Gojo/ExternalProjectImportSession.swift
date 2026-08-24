@@ -1,10 +1,14 @@
 import Foundation
 import GojoCore
 
-/// 空间页「导入项目」弹出的会话：持来源/目标、dry-run 导入计划与执行结果。
+/// 首页「导入项目」弹出的会话：持来源与目标空间、dry-run 导入计划与执行结果。
+/// 目标空间窗内可切换，切换后清空旧计划重算。
 struct ExternalProjectImportSession: Identifiable {
     let id = UUID()
-    let space: URL
+    /// 要导入的外部项目文件夹。
+    let source: URL
+    /// 目标编码空间。
+    var targetSpace: URL
     /// 确认时是否把文件夹搬进空间（Git 项目）；false = 以软链导入。
     var moveFolder: Bool = true
     /// 确认时是否把挂在旧路径下的 agent 记忆一并转载到新路径（仅移动模式）。

@@ -302,21 +302,45 @@ final class AppState: ObservableObject {
 
     // MARK: 外部项目导入
 
-    /// 空间页「导入项目」：选文件夹 → 后台 dry-run（校验来源 + 记忆计数）→ 确认窗。
-    func chooseAndImportExternalProject(into space: URL) {
+    /// 首页「导入项目」：选文件夹 → 窗内选目标空间 + dry-run → 确认。
+    func chooseAndImportExternalProject() {
+        guard let first = codingSpaces.first else {
+            errorMessage = "还没有编码空间，请先创建一个再导入项目"
+            return
+        }
         guard let url = pickFolder(message: "选择要导入的项目文件夹") else { return }
-        startExternalProjectImport(of: url, into: space)
+        startExternalProjectImport(of: url, into: first)
     }
 
     /// 打开导入确认窗并后台 dry-run；来源校验失败把错误留在窗内展示。
     func startExternalProjectImport(of source: URL, into space: URL) {
-        let session = ExternalProjectImportSession(space: space)
+        let session = ExternalProjectImportSession(source: source, targetSpace: space)
         externalProjectImportSession = session
+        runImportPlan()
+    }
+
+    /// 窗内切换目标编码空间：清掉旧计划与错误，对齐新空间重算 dry-run。
+    func setImportTarget(_ space: URL) {
+        guard var session = externalProjectImportSession,
+              !session.executing, session.outcome == nil,
+              session.targetSpace != space else { return }
+        session.targetSpace = space
+        session.plan = nil
+        session.errorMessage = nil
+        externalProjectImportSession = session
+        runImportPlan()
+    }
+
+    /// 后台 dry-run 当前会话的导入计划（校验来源 + 记忆计数）。
+    private func runImportPlan() {
+        guard let session = externalProjectImportSession else { return }
         let sessionID = session.id
+        let source = session.source
+        let target = session.targetSpace
         let manager = self.manager
         asyncQueue.async { [weak self] in
             do {
-                let plan = try manager.planExternalProjectImport(of: source, into: space)
+                let plan = try manager.planExternalProjectImport(of: source, into: target)
                 DispatchQueue.main.async {
                     guard let self, self.externalProjectImportSession?.id == sessionID else { return }
                     self.externalProjectImportSession?.plan = plan
