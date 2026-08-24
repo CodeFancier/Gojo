@@ -288,6 +288,30 @@ final class ExternalProjectImportTests: XCTestCase {
         }
     }
 
+    /// 来源在公共空间被拦后，解除公共空间设置（用户在窗内确认）即可照常
+    /// 导入；设置解除不动磁盘。
+    func testClearPublicSpaceUnblocksImport() throws {
+        try setUpFixture()
+        let repo = try makeExternalGitProject(named: "pub")
+        let publicRepo = sandbox.appendingPathComponent("public/lib", isDirectory: true)
+        try fm.createDirectory(at: publicRepo.deletingLastPathComponent(),
+                               withIntermediateDirectories: true)
+        try fm.moveItem(at: repo, to: publicRepo)
+
+        XCTAssertThrowsError(try importer.planImports(of: [publicRepo], underRoot: root)) {
+            XCTAssertEqual($0 as? WorkspaceError,
+                           .importSourceInsidePublicSpace(publicRepo.standardizedFileURL.path))
+        }
+
+        try manager.clearPublicSpace()
+
+        let plans = try importer.planImports(of: [publicRepo], underRoot: root)
+        XCTAssertEqual(plans.first?.folderName, "lib")
+        XCTAssertTrue(fm.fileExists(atPath: publicRepo.path),
+                      "解除设置只动登记，磁盘不动")
+        XCTAssertNil(store.loadIndex().publicSpacePath)
+    }
+
     /// 同批选了 Foo 又选 Foo/sub：外层搬走后内层跟着消失，计划阶段拦下。
     func testPlanRejectsNestedBatchSelection() throws {
         try setUpFixture()

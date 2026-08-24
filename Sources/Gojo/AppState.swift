@@ -329,6 +329,9 @@ final class AppState: ObservableObject {
         let sources = session.sources
         let root = session.root
         let manager = self.manager
+        // 重跑（如解除公共空间后）：清上一轮的失败标记。
+        externalProjectImportSession?.errorMessage = nil
+        externalProjectImportSession?.publicSpaceBlocked = false
         asyncQueue.async { [weak self] in
             GojoLog.info("检测任务出队开始（此前可能排在其他后台任务后）")
             let onChecking: @Sendable (Int, Int, String) -> Void = { index, total, name in
@@ -358,15 +361,37 @@ final class AppState: ObservableObject {
                 }
             } catch {
                 GojoLog.info("检测失败：\(error)")
+                // 公共空间拦截可由用户解除后重跑，窗内提供按钮。
+                var publicSpaceBlocked = false
+                if case WorkspaceError.importSourceInsidePublicSpace = error {
+                    publicSpaceBlocked = true
+                }
                 DispatchQueue.main.async {
                     guard let self, self.externalProjectImportSession?.id == sessionID else { return }
                     self.externalProjectImportSession?.errorMessage = error.localizedDescription
+                    self.externalProjectImportSession?.publicSpaceBlocked = publicSpaceBlocked
                 }
             }
         }
     }
 
     func setImportMigration(_ on: Bool) { externalProjectImportSession?.migrateMemory = on }
+
+    /// 导入被「来源在公共空间内」拦下时，用户确认弃用公共空间：解除设置
+    /// 后用同一批来源重跑检测。磁盘与各空间软链不动；若软链目标仓库恰好
+    /// 被搬走，引用自然断开——用户已在此按钮上确认接受。
+    func removePublicSpaceAndContinueImport() {
+        guard let session = externalProjectImportSession,
+              session.publicSpaceBlocked, !session.executing else { return }
+        do {
+            try manager.clearPublicSpace()
+        } catch {
+            externalProjectImportSession?.errorMessage = error.localizedDescription
+            return
+        }
+        reload()
+        runImportPlan()
+    }
 
     func dismissExternalProjectImport() {
         guard externalProjectImportSession?.executing != true else { return }

@@ -32,12 +32,23 @@ struct ExternalProjectImportSheet: View {
                     memorySection
                 } else if let error = session.errorMessage {
                     // 检测失败：报错代替转圈，让窗看起来是「失败了」而非「卡住了」。
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout)
-                        .foregroundStyle(Color.warmAmber)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.surface))
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                            .font(.callout)
+                            .foregroundStyle(Color.warmAmber)
+                        if session.publicSpaceBlocked {
+                            Button("确定，移除公共空间") {
+                                state.removePublicSpaceAndContinueImport()
+                            }
+                            .controlSize(.small)
+                            Text("将解除公共空间设置（磁盘文件不动），随后继续导入；仍被编码空间软链引用的仓库搬走后，引用会断开")
+                                .font(.caption)
+                                .foregroundStyle(Color.textTertiary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.surface))
                 } else {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)

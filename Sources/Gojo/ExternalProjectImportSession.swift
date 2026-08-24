@@ -29,6 +29,8 @@ struct ExternalProjectImportSession: Identifiable {
     var outcome: ExternalProjectImportOutcome?
     /// dry-run 或导入本身的失败信息（留在 sheet 内展示，不关窗）。
     var errorMessage: String?
+    /// 失败原因 = 来源在公共空间内：可解除公共空间设置后重跑（见 Sheet 按钮）。
+    var publicSpaceBlocked: Bool = false
     var executing: Bool = false
     /// 执行进度；nil = 尚未开始。
     var progress: ExternalImportProgress?

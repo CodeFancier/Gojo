@@ -116,6 +116,15 @@ public final class WorkspaceManager {
         try store.saveIndex(index)
     }
 
+    /// 解除公共空间设置：仅清 publicSpacePath，磁盘目录与各空间的软链成员
+    /// 一概不动（软链仍指向原路径，仓库未搬则不断）。清单文件留在原处，
+    /// 日后重设同目录可恢复。
+    public func clearPublicSpace() throws {
+        var index = store.loadIndex()
+        index.publicSpacePath = nil
+        try store.saveIndex(index)
+    }
+
     public func publicSpaceURL() throws -> URL {
         guard let p = store.loadIndex().publicSpacePath else { throw WorkspaceError.noPublicSpace }
         return URL(fileURLWithPath: p)
