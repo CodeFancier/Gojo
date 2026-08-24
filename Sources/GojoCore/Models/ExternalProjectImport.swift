@@ -12,16 +12,22 @@ public struct ExternalProjectImportPlan: Sendable, Equatable, Identifiable {
     public let isGitRepository: Bool
     public let claude: AgentMigrationPlan
     public let codex: AgentMigrationPlan
+    /// 记忆计数是否已统计。两阶段 dry-run：planImports 快速出框架（false，
+    /// 计数为 .empty 占位），fillMemoryCounts 后台补齐（true）——Codex 归属
+    /// 判断需全量扫描会话文件，不挡项目列表出现。
+    public let memoryCounted: Bool
 
     public init(source: URL, destination: URL, folderName: String,
                 isGitRepository: Bool,
-                claude: AgentMigrationPlan, codex: AgentMigrationPlan) {
+                claude: AgentMigrationPlan, codex: AgentMigrationPlan,
+                memoryCounted: Bool = true) {
         self.source = source
         self.destination = destination
         self.folderName = folderName
         self.isGitRepository = isGitRepository
         self.claude = claude
         self.codex = codex
+        self.memoryCounted = memoryCounted
     }
 
     public var id: String { source.path }

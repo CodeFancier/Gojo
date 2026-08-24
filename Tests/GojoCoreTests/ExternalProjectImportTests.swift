@@ -112,14 +112,22 @@ final class ExternalProjectImportTests: XCTestCase {
         try makeClaudeMemory(home, projectPath: app.path)
         try makeCodexSession(home, id: "s1", cwd: app.path)
 
-        let plan = try planOne(app)
-
-        XCTAssertTrue(plan.isGitRepository)
-        XCTAssertEqual(plan.folderName, "app")
-        XCTAssertEqual(plan.destination.path,
+        // 快速阶段：位置与形态就绪，记忆计数留空（后台补齐）。
+        let quick = try planOne(app)
+        XCTAssertTrue(quick.isGitRepository)
+        XCTAssertEqual(quick.folderName, "app")
+        XCTAssertEqual(quick.destination.path,
                        root.standardizedFileURL.appendingPathComponent("app").path)
-        XCTAssertEqual(plan.claude.memoryDocs, 1)
-        XCTAssertEqual(plan.codex.sessions, 1)
+        XCTAssertFalse(quick.memoryCounted)
+        XCTAssertFalse(quick.hasAgentMemory)
+
+        // 第二阶段补齐计数。
+        let filled = importer.fillMemoryCounts([quick]).first!
+        XCTAssertTrue(filled.memoryCounted)
+        XCTAssertEqual(filled.claude.memoryDocs, 1)
+        XCTAssertEqual(filled.codex.sessions, 1)
+        XCTAssertEqual(filled.source, quick.source)
+        XCTAssertEqual(filled.destination, quick.destination)
     }
 
     /// 重名避让：根目录已有同名文件夹、或同批出现同名，目标名追加 _2/_3。

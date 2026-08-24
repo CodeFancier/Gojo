@@ -321,7 +321,8 @@ final class AppState: ObservableObject {
         runImportPlan()
     }
 
-    /// 后台 dry-run 当前会话的导入计划（校验来源 + 目标名 + 记忆计数）。
+    /// 后台 dry-run：两阶段——快速校验（来源/目标名/Git）出项目列表，
+    /// 随后逐项补记忆计数（Codex 归属要全量扫描会话文件，不挡列表出现）。
     private func runImportPlan() {
         guard let session = externalProjectImportSession else { return }
         let sessionID = session.id
@@ -330,20 +331,33 @@ final class AppState: ObservableObject {
         let manager = self.manager
         asyncQueue.async { [weak self] in
             GojoLog.info("检测任务出队开始（此前可能排在其他后台任务后）")
-            let onItemStart: @Sendable (Int, Int, String) -> Void = { index, total, name in
+            let onChecking: @Sendable (Int, Int, String) -> Void = { index, total, name in
                 DispatchQueue.main.async {
                     guard let self, self.externalProjectImportSession?.id == sessionID else { return }
-                    self.externalProjectImportSession?.planProgress = (index, total, name)
+                    self.externalProjectImportSession?.planStage = .checking(index: index, total: total, name: name)
+                }
+            }
+            let onCounting: @Sendable (Int, Int, String) -> Void = { index, total, name in
+                DispatchQueue.main.async {
+                    guard let self, self.externalProjectImportSession?.id == sessionID else { return }
+                    self.externalProjectImportSession?.planStage = .counting(index: index, total: total, name: name)
                 }
             }
             do {
-                let plans = try manager.planExternalProjectImports(
-                    of: sources, underRoot: root, onItemStart: onItemStart)
+                let quick = try manager.planExternalProjectImports(
+                    of: sources, underRoot: root, onItemStart: onChecking)
                 DispatchQueue.main.async {
                     guard let self, self.externalProjectImportSession?.id == sessionID else { return }
-                    self.externalProjectImportSession?.plan = plans
+                    self.externalProjectImportSession?.plan = quick
+                }
+                // 第二阶段失败只影响计数展示，不阻断导入。
+                let full = manager.fillExternalImportMemoryCounts(quick, onItemStart: onCounting)
+                DispatchQueue.main.async {
+                    guard let self, self.externalProjectImportSession?.id == sessionID else { return }
+                    self.externalProjectImportSession?.plan = full
                 }
             } catch {
+                GojoLog.info("检测失败：\(error)")
                 DispatchQueue.main.async {
                     guard let self, self.externalProjectImportSession?.id == sessionID else { return }
                     self.externalProjectImportSession?.errorMessage = "\(error)"

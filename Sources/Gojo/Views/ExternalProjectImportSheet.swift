@@ -28,20 +28,22 @@ struct ExternalProjectImportSheet: View {
                 rootRow(session)
                 if let plans = session.plan {
                     projectList(plans)
+                    countingRow
                     memorySection
                 } else {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
-                        if let p = session.planProgress {
-                            Text("正在检测 \(p.name)（\(p.index)/\(p.total)）…")
-                                .font(.caption)
-                                .foregroundStyle(Color.textTertiary)
-                        } else {
-                            Text("正在检测项目与关联记忆…")
-                                .font(.caption)
-                                .foregroundStyle(Color.textTertiary)
+                        switch session.planStage {
+                        case .queued:
+                            Text("正在排队等待检测…")
+                        case .checking(let index, let total, let name):
+                            Text("正在检测 \(name)（\(index)/\(total)）…")
+                        case .counting:
+                            Text("正在统计关联记忆…")
                         }
                     }
+                    .font(.caption)
+                    .foregroundStyle(Color.textTertiary)
                 }
             }
 
@@ -135,7 +137,15 @@ struct ExternalProjectImportSheet: View {
     }
 
     @ViewBuilder private func memoryLine(_ plan: ExternalProjectImportPlan) -> some View {
-        if plan.hasAgentMemory {
+        if !plan.memoryCounted {
+            // 两阶段 dry-run：列表先出，记忆计数后台统计中。
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text("正在统计关联记忆…")
+            }
+            .font(.caption)
+            .foregroundStyle(Color.textTertiary)
+        } else if plan.hasAgentMemory {
             HStack(spacing: 10) {
                 if !plan.claude.isEmpty {
                     Label("Claude \(plan.claude.memoryDocs) 记忆 · \(plan.claude.sessions) 会话",
@@ -154,6 +164,18 @@ struct ExternalProjectImportSheet: View {
             Text("未检测到旧路径下的记忆")
                 .font(.caption)
                 .foregroundStyle(Color.textTertiary)
+        }
+    }
+
+    /// 列表出现后的统计进度行（全部统计完隐藏）。
+    @ViewBuilder private var countingRow: some View {
+        if let session, case .counting(let index, let total, let name) = session.planStage {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("正在统计 \(name) 的关联记忆（\(index)/\(total)）…")
+            }
+            .font(.caption)
+            .foregroundStyle(Color.textTertiary)
         }
     }
 

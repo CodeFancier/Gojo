@@ -19,10 +19,11 @@ public final class ExternalProjectImporter: @unchecked Sendable {
 
     // MARK: dry-run
 
-    /// 批量预检：逐项校验来源安全、算根目录下的唯一目标名（与磁盘已有项及
-    /// 同批已计划名重名时追加 _2/_3）、统计要转载的记忆。不落任何盘。
-    /// 任一项来源不安全即整体抛错——选择面板阶段就该发现并拦下。
-    /// onItemStart 在每项开始时回调（序号从 1 计），供 UI 报检测进度。
+    /// 批量预检（快速阶段）：逐项校验来源安全、算根目录下的唯一目标名（与
+    /// 磁盘已有项及同批已计划名重名时追加 _2/_3）、检测 .git。**不统计记忆**
+    /// （Codex 归属判断要全量扫描会话文件，不能挡项目列表出现，由
+    /// fillMemoryCounts 后台补齐）。不落任何盘。任一项来源不安全即整体抛错
+    /// ——选择面板阶段就该发现并拦下。onItemStart 每项开始回调（序号从 1 计）。
     public func planImports(of sources: [URL],
                             underRoot root: URL,
                             onItemStart: (@Sendable (Int, Int, String) -> Void)? = nil)
@@ -33,8 +34,8 @@ public final class ExternalProjectImporter: @unchecked Sendable {
         var plans: [ExternalProjectImportPlan] = []
         for (index, source) in sources.enumerated() {
             let src = source.standardizedFileURL
-            let itemStart = Date()
             onItemStart?(index + 1, sources.count, src.lastPathComponent)
+            let itemStart = Date()
             GojoLog.info("检测 [\(index + 1)/\(sources.count)] \(src.path)")
             try validateSource(src, underRoot: rootStd)
             let name = WorkspaceManager.uniqueCodingSpaceFolderName(
@@ -42,19 +43,43 @@ public final class ExternalProjectImporter: @unchecked Sendable {
             usedNames.insert(name)
             let destination = rootStd.appendingPathComponent(name, isDirectory: true)
             let isGit = fm.fileExists(atPath: src.appendingPathComponent(".git").path)
-            let moves = AgentMemoryMigrationService.affectedMoves(oldSpace: src, newSpace: destination)
-            let memoryPlans = GojoLog.duration("检测 [\(index + 1)] \(name) 记忆统计（\(moves.count) 个受影响路径）") {
-                migration.plan(moves)
-            }
             plans.append(ExternalProjectImportPlan(
                 source: src, destination: destination, folderName: name,
                 isGitRepository: isGit,
-                claude: memoryPlans[.claude] ?? .empty,
-                codex: memoryPlans[.codex] ?? .empty))
-            GojoLog.info("检测 [\(index + 1)] \(name) 完成：git=\(isGit)，Claude \(memoryPlans[.claude]?.sessions ?? 0) 会话，Codex \(memoryPlans[.codex]?.sessions ?? 0) 会话，总耗时 \(Int(Date().timeIntervalSince(itemStart) * 1000))ms")
+                claude: .empty, codex: .empty, memoryCounted: false))
+            GojoLog.info("检测 [\(index + 1)/\(sources.count)] \(name) 完成：git=\(isGit)，耗时 \(Int(Date().timeIntervalSince(itemStart) * 1000))ms")
         }
-        GojoLog.info("导入检测完成：\(plans.count) 项")
+        GojoLog.info("导入检测完成：\(plans.count) 项（记忆统计后台补齐）")
         return plans
+    }
+
+    /// 预检第二阶段：逐项补齐关联记忆计数（Claude 目录查询 + Codex 会话
+    /// 全量扫描，结果进程内缓存，执行阶段复用）。逐项回调（序号从 1 计）
+    /// 供 UI 报统计进度。
+    public func fillMemoryCounts(_ plans: [ExternalProjectImportPlan],
+                                 onItemStart: (@Sendable (Int, Int, String) -> Void)? = nil)
+        -> [ExternalProjectImportPlan] {
+        guard !plans.isEmpty else { return plans }
+        GojoLog.info("记忆统计开始：\(plans.count) 项")
+        var filled: [ExternalProjectImportPlan] = []
+        for (index, plan) in plans.enumerated() {
+            onItemStart?(index + 1, plans.count, plan.folderName)
+            let moves = AgentMemoryMigrationService.affectedMoves(
+                oldSpace: plan.source, newSpace: plan.destination)
+            let memoryPlans = GojoLog.duration(
+                "统计 [\(index + 1)/\(plans.count)] \(plan.folderName)（\(moves.count) 个受影响路径）") {
+                migration.plan(moves)
+            }
+            filled.append(ExternalProjectImportPlan(
+                source: plan.source, destination: plan.destination,
+                folderName: plan.folderName, isGitRepository: plan.isGitRepository,
+                claude: memoryPlans[.claude] ?? .empty,
+                codex: memoryPlans[.codex] ?? .empty,
+                memoryCounted: true))
+            GojoLog.info("统计 [\(index + 1)/\(plans.count)] \(plan.folderName)：Claude \(memoryPlans[.claude]?.sessions ?? 0) 会话，Codex \(memoryPlans[.codex]?.sessions ?? 0) 会话")
+        }
+        GojoLog.info("记忆统计完成：\(filled.count) 项")
+        return filled
     }
 
     // MARK: 执行

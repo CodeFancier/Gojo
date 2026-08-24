@@ -1,6 +1,16 @@
 import Foundation
 import GojoCore
 
+/// 检测（dry-run）阶段：快速校验后项目列表即出现，记忆计数后台补齐。
+enum ExternalImportPlanStage {
+    /// 已提交后台队列，尚未开始（队列里可能还有其他任务在跑）。
+    case queued
+    /// 正在校验第 index 项（1 起，共 total 项，当前 name）。
+    case checking(index: Int, total: Int, name: String)
+    /// 项目列表已出现，正在补第 index 项的记忆计数。
+    case counting(index: Int, total: Int, name: String)
+}
+
 /// 首页「导入项目」弹出的会话：持多选的外部项目文件夹与根目录、dry-run
 /// 导入计划与执行结果。每个文件夹将整体搬进根目录成为新编码空间。
 struct ExternalProjectImportSession: Identifiable {
@@ -13,8 +23,8 @@ struct ExternalProjectImportSession: Identifiable {
     var migrateMemory: Bool = true
     /// 后台 dry-run 的导入计划（逐项）；nil = 计算中（或校验失败见 errorMessage）。
     var plan: [ExternalProjectImportPlan]?
-    /// 检测进度：正在检测第几项（1 起）/ 共几项 / 当前项目名。
-    var planProgress: (index: Int, total: Int, name: String)?
+    /// 检测阶段：queued → checking（列表出现）→ counting（补记忆计数）。
+    var planStage: ExternalImportPlanStage = .queued
     /// 执行结果；存在失败项时留在 sheet 供重试。
     var outcome: ExternalProjectImportOutcome?
     /// dry-run 或导入本身的失败信息（留在 sheet 内展示，不关窗）。
