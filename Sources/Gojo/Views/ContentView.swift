@@ -68,6 +68,9 @@ struct ContentView: View {
         .sheet(item: $state.codingSpaceRootSwitchSession) { _ in
             CodingSpaceRootSwitchSheet()
         }
+        .sheet(item: $state.externalProjectImportSession) { _ in
+            ExternalProjectImportSheet()
+        }
     }
 
     @ViewBuilder private var routedLayout: some View {

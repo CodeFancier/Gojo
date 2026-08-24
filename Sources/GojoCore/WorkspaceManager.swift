@@ -17,6 +17,9 @@ public enum WorkspaceError: Error, Equatable {
     case unsafeCodingSpacePath(String)
     case invalidCodingSpaceName
     case codingSpaceNameCollision(String)
+    case unsafeImportSource(String)
+    case importSourceMissing(String)
+    case importMoveRequiresGit(String)
 }
 
 public final class WorkspaceManager {
@@ -25,6 +28,7 @@ public final class WorkspaceManager {
     private let symlink: SymlinkService
     private let renamer: CodingSpaceRenamer
     private let rootSwitcher: CodingSpaceRootSwitcher
+    private let importer: ExternalProjectImporter
     private let fm = FileManager.default
 
     public init(configStore: ConfigStore,
@@ -35,6 +39,7 @@ public final class WorkspaceManager {
         self.symlink = symlink
         self.renamer = CodingSpaceRenamer(configStore: configStore)
         self.rootSwitcher = CodingSpaceRootSwitcher(configStore: configStore)
+        self.importer = ExternalProjectImporter(configStore: configStore, symlink: symlink)
     }
 
     // MARK: - 公共空间
@@ -333,6 +338,33 @@ public final class WorkspaceManager {
                                            onProgress: (@Sendable (RootSwitchProgress) -> Void)? = nil)
         throws -> CodingSpaceRootSwitchOutcome {
         try rootSwitcher.retry(outcome, onProgress: onProgress)
+    }
+
+    // MARK: - 外部项目导入
+
+    /// 导入 dry-run：校验来源、算目标位置与形态、统计待转载记忆。
+    public func planExternalProjectImport(of source: URL,
+                                          into space: URL) throws -> ExternalProjectImportPlan {
+        try importer.planImport(of: source, into: space)
+    }
+
+    /// 导入外部项目进编码空间：moveFolder 把文件夹搬进空间（仅 Git 项目，
+    /// 记忆可选一并转载）；否则以软链导入（不动物理位置，无需转载）。
+    @discardableResult
+    public func importExternalProject(_ plan: ExternalProjectImportPlan,
+                                      moveFolder: Bool, migrateMemory: Bool,
+                                      onProgress: (@Sendable (AgentMigrationProgress) -> Void)? = nil)
+        throws -> ExternalProjectImportOutcome {
+        try importer.importProject(plan, moveFolder: moveFolder,
+                                   migrateMemory: migrateMemory, onProgress: onProgress)
+    }
+
+    /// 转载失败后的幂等重试（移动/软链已完成）。
+    @discardableResult
+    public func retryExternalProjectImport(_ outcome: ExternalProjectImportOutcome,
+                                           onProgress: (@Sendable (AgentMigrationProgress) -> Void)? = nil)
+        -> ExternalProjectImportOutcome {
+        importer.retry(outcome, onProgress: onProgress)
     }
 
     // MARK: - 编码空间重命名

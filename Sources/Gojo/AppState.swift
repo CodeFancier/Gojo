@@ -17,6 +17,7 @@ final class AppState: ObservableObject {
     @Published var codingSpaceNamingSession: CodingSpaceNamingSession?
     @Published var codingSpaceRenameSession: CodingSpaceRenameSession?
     @Published var codingSpaceRootSwitchSession: CodingSpaceRootSwitchSession?
+    @Published var externalProjectImportSession: ExternalProjectImportSession?
 
     let manager: WorkspaceManager
     let store: ConfigStore
@@ -298,6 +299,114 @@ final class AppState: ObservableObject {
     }
     func dismissCodingSpaceNaming() { codingSpaceNamingSession = nil }
     func setCodingSpaceName(_ name: String) { codingSpaceNamingSession?.name = name }
+
+    // MARK: 外部项目导入
+
+    /// 空间页「导入项目」：选文件夹 → 后台 dry-run（校验来源 + 记忆计数）→ 确认窗。
+    func chooseAndImportExternalProject(into space: URL) {
+        guard let url = pickFolder(message: "选择要导入的项目文件夹") else { return }
+        startExternalProjectImport(of: url, into: space)
+    }
+
+    /// 打开导入确认窗并后台 dry-run；来源校验失败把错误留在窗内展示。
+    func startExternalProjectImport(of source: URL, into space: URL) {
+        let session = ExternalProjectImportSession(space: space)
+        externalProjectImportSession = session
+        let sessionID = session.id
+        let manager = self.manager
+        asyncQueue.async { [weak self] in
+            do {
+                let plan = try manager.planExternalProjectImport(of: source, into: space)
+                DispatchQueue.main.async {
+                    guard let self, self.externalProjectImportSession?.id == sessionID else { return }
+                    self.externalProjectImportSession?.plan = plan
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    guard let self, self.externalProjectImportSession?.id == sessionID else { return }
+                    self.externalProjectImportSession?.errorMessage = "\(error)"
+                }
+            }
+        }
+    }
+
+    func setImportMoveFolder(_ on: Bool) { externalProjectImportSession?.moveFolder = on }
+    func setImportMigration(_ on: Bool) { externalProjectImportSession?.migrateMemory = on }
+
+    func dismissExternalProjectImport() {
+        guard externalProjectImportSession?.executing != true else { return }
+        externalProjectImportSession = nil
+    }
+
+    /// 确认导入：移动文件夹（Git 项目）或建软链；移动模式可选转载记忆。
+    /// 全部成功直接关窗，记忆有失败项留在窗内供重试。
+    func confirmExternalProjectImport() {
+        guard let session = externalProjectImportSession,
+              !session.executing, session.outcome == nil,
+              let plan = session.plan else { return }
+        let moveFolder = session.moveFolder
+        let migrateMemory = session.migrateMemory
+        let sessionID = session.id
+        externalProjectImportSession?.executing = true
+        let manager = self.manager
+        let onProgress: @Sendable (AgentMigrationProgress) -> Void = { [weak self] progress in
+            DispatchQueue.main.async {
+                guard let self, self.externalProjectImportSession?.id == sessionID else { return }
+                self.externalProjectImportSession?.migrationProgress = progress
+            }
+        }
+        asyncQueue.async { [weak self] in
+            do {
+                let outcome = try manager.importExternalProject(
+                    plan, moveFolder: moveFolder, migrateMemory: migrateMemory,
+                    onProgress: onProgress)
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    if outcome.isComplete {
+                        self.externalProjectImportSession = nil
+                    } else if self.externalProjectImportSession?.id == sessionID {
+                        self.externalProjectImportSession?.executing = false
+                        self.externalProjectImportSession?.outcome = outcome
+                    }
+                    self.reload()
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    guard let self, self.externalProjectImportSession?.id == sessionID else { return }
+                    // 移动/软链失败：源未动，窗内可再点「导入」重跑。
+                    self.externalProjectImportSession?.executing = false
+                    self.externalProjectImportSession?.errorMessage = "\(error)"
+                }
+            }
+        }
+    }
+
+    /// 转载失败后的幂等重试（导入已完成）。
+    func retryExternalProjectImport() {
+        guard let session = externalProjectImportSession,
+              let outcome = session.outcome, !session.executing else { return }
+        let sessionID = session.id
+        externalProjectImportSession?.executing = true
+        let manager = self.manager
+        let onProgress: @Sendable (AgentMigrationProgress) -> Void = { [weak self] progress in
+            DispatchQueue.main.async {
+                guard let self, self.externalProjectImportSession?.id == sessionID else { return }
+                self.externalProjectImportSession?.migrationProgress = progress
+            }
+        }
+        asyncQueue.async { [weak self] in
+            let newOutcome = manager.retryExternalProjectImport(outcome, onProgress: onProgress)
+            DispatchQueue.main.async {
+                guard let self, self.externalProjectImportSession?.id == sessionID else { return }
+                self.externalProjectImportSession?.executing = false
+                if newOutcome.isComplete {
+                    self.externalProjectImportSession = nil
+                } else {
+                    self.externalProjectImportSession?.outcome = newOutcome
+                }
+            }
+        }
+    }
 
     // MARK: 编码空间重命名
 
