@@ -50,21 +50,25 @@ struct ShelfView: View {
                 Button {
                     state.chooseAndImportExternalProject()
                 } label: {
-                    // 显式 Image 而非 Label(.iconOnly)：iconOnly 样式经固定尺寸
-                    // frame 提案后图标测量可能落空（显示空白/溢出），Image 布局可控。
-                    Image(systemName: "arrow.down.folder")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(Color.textSecondary)
-                        .frame(width: 30, height: 30)
-                        .background(Color.lightBlue.opacity(0.12), in: Circle())
-                        .accessibilityLabel("导入项目")
+                    // SF Symbols 1.0 时代的符号（macOS 11 起必有）：新符号在
+                    // 部分系统上渲染空白；带文字胶囊，图标缺席也不失可发现性。
+                    HStack(spacing: 5) {
+                        Image(systemName: "square.and.arrow.down")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("导入项目")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .foregroundStyle(Color.textSecondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.lightBlue.opacity(0.12), in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .help("把空间外的项目文件夹移动到根目录并生成新编码空间，可一并迁移助手记忆")
                 Button {
                     state.startWorkspaceScan()
                 } label: {
-                    Image(systemName: "rectangle.and.text.magnifyingglass")
+                    Image(systemName: "magnifyingglass")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(Color.textSecondary)
                         .frame(width: 30, height: 30)

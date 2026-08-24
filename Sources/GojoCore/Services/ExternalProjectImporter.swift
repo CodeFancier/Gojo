@@ -22,27 +22,38 @@ public final class ExternalProjectImporter: @unchecked Sendable {
     /// 批量预检：逐项校验来源安全、算根目录下的唯一目标名（与磁盘已有项及
     /// 同批已计划名重名时追加 _2/_3）、统计要转载的记忆。不落任何盘。
     /// 任一项来源不安全即整体抛错——选择面板阶段就该发现并拦下。
+    /// onItemStart 在每项开始时回调（序号从 1 计），供 UI 报检测进度。
     public func planImports(of sources: [URL],
-                            underRoot root: URL) throws -> [ExternalProjectImportPlan] {
+                            underRoot root: URL,
+                            onItemStart: (@Sendable (Int, Int, String) -> Void)? = nil)
+        throws -> [ExternalProjectImportPlan] {
         let rootStd = root.standardizedFileURL
+        GojoLog.info("导入检测开始：\(sources.count) 个项目，根目录 \(rootStd.path)")
         var usedNames: Set<String> = []
         var plans: [ExternalProjectImportPlan] = []
-        for source in sources {
+        for (index, source) in sources.enumerated() {
             let src = source.standardizedFileURL
+            let itemStart = Date()
+            onItemStart?(index + 1, sources.count, src.lastPathComponent)
+            GojoLog.info("检测 [\(index + 1)/\(sources.count)] \(src.path)")
             try validateSource(src, underRoot: rootStd)
             let name = WorkspaceManager.uniqueCodingSpaceFolderName(
                 base: src.lastPathComponent, in: rootStd, usedNames: usedNames)
             usedNames.insert(name)
             let destination = rootStd.appendingPathComponent(name, isDirectory: true)
             let isGit = fm.fileExists(atPath: src.appendingPathComponent(".git").path)
-            let memoryPlans = migration.plan(
-                AgentMemoryMigrationService.affectedMoves(oldSpace: src, newSpace: destination))
+            let moves = AgentMemoryMigrationService.affectedMoves(oldSpace: src, newSpace: destination)
+            let memoryPlans = GojoLog.duration("检测 [\(index + 1)] \(name) 记忆统计（\(moves.count) 个受影响路径）") {
+                migration.plan(moves)
+            }
             plans.append(ExternalProjectImportPlan(
                 source: src, destination: destination, folderName: name,
                 isGitRepository: isGit,
                 claude: memoryPlans[.claude] ?? .empty,
                 codex: memoryPlans[.codex] ?? .empty))
+            GojoLog.info("检测 [\(index + 1)] \(name) 完成：git=\(isGit)，Claude \(memoryPlans[.claude]?.sessions ?? 0) 会话，Codex \(memoryPlans[.codex]?.sessions ?? 0) 会话，总耗时 \(Int(Date().timeIntervalSince(itemStart) * 1000))ms")
         }
+        GojoLog.info("导入检测完成：\(plans.count) 项")
         return plans
     }
 
@@ -56,23 +67,31 @@ public final class ExternalProjectImporter: @unchecked Sendable {
         -> ExternalProjectImportOutcome {
         var items: [ExternalProjectImportItemOutcome] = []
         let total = plans.count
+        GojoLog.info("导入执行开始：\(total) 项，转载记忆=\(migrateMemory)")
         for (index, plan) in plans.enumerated() {
             onProgress?(.moving(name: plan.folderName, completed: index, total: total))
             // 计划与执行之间磁盘可能变化，防御性复查目标冲突。
             if itemExists(at: plan.destination) {
+                GojoLog.info("导入 [\(index + 1)/\(total)] \(plan.folderName) 失败：目标已存在")
                 items.append(ExternalProjectImportItemOutcome(
                     plan: plan, importError: "目标已存在同名文件夹"))
                 continue
             }
             do {
-                try importOne(plan)
+                try GojoLog.duration("导入 [\(index + 1)/\(total)] \(plan.folderName) 搬运") {
+                    try importOne(plan)
+                }
                 let results = migrateMemory
-                    ? migration.migrate(Self.moves(for: [plan]),
-                                        onProgress: migratingCallback(plan, onProgress))
+                    ? GojoLog.duration("导入 [\(index + 1)] \(plan.folderName) 记忆转载") {
+                        migration.migrate(Self.moves(for: [plan]),
+                                          onProgress: migratingCallback(plan, onProgress))
+                    }
                     : []
+                GojoLog.info("导入 [\(index + 1)/\(total)] \(plan.folderName) 完成：\(results.filter(\.failed).count) 项迁移失败")
                 items.append(ExternalProjectImportItemOutcome(
                     plan: plan, migrationResults: results))
             } catch {
+                GojoLog.info("导入 [\(index + 1)/\(total)] \(plan.folderName) 失败：\(error)")
                 items.append(ExternalProjectImportItemOutcome(
                     plan: plan, importError: "\(error)"))
             }

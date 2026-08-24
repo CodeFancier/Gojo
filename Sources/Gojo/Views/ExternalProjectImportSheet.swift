@@ -32,9 +32,15 @@ struct ExternalProjectImportSheet: View {
                 } else {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
-                        Text("正在检测项目与关联记忆…")
-                            .font(.caption)
-                            .foregroundStyle(Color.textTertiary)
+                        if let p = session.planProgress {
+                            Text("正在检测 \(p.name)（\(p.index)/\(p.total)）…")
+                                .font(.caption)
+                                .foregroundStyle(Color.textTertiary)
+                        } else {
+                            Text("正在检测项目与关联记忆…")
+                                .font(.caption)
+                                .foregroundStyle(Color.textTertiary)
+                        }
                     }
                 }
             }

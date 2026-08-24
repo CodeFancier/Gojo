@@ -206,8 +206,11 @@ public final class CodexMemoryMigrator: @unchecked Sendable, AgentMemoryMigrator
     /// 全量扫描一遍（文件枚举 + 首行 cwd 解析），之后走缓存。
     private func scannedSessions() -> [(file: URL, cwd: String?)] {
         if let scanCache { return scanCache }
+        let start = Date()
+        GojoLog.info("Codex 会话全量扫描开始：\(sessionsRoot.path)")
         let scan = sessionFiles().map { ($0, firstSessionCWD(of: $0)) }
         scanCache = scan
+        GojoLog.info("Codex 会话扫描完成：\(scan.count) 个文件，耗时 \(Int(Date().timeIntervalSince(start) * 1000))ms（本次流程内复用缓存）")
         return scan
     }
 

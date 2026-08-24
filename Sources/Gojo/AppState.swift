@@ -329,8 +329,16 @@ final class AppState: ObservableObject {
         let root = session.root
         let manager = self.manager
         asyncQueue.async { [weak self] in
+            GojoLog.info("检测任务出队开始（此前可能排在其他后台任务后）")
+            let onItemStart: @Sendable (Int, Int, String) -> Void = { index, total, name in
+                DispatchQueue.main.async {
+                    guard let self, self.externalProjectImportSession?.id == sessionID else { return }
+                    self.externalProjectImportSession?.planProgress = (index, total, name)
+                }
+            }
             do {
-                let plans = try manager.planExternalProjectImports(of: sources, underRoot: root)
+                let plans = try manager.planExternalProjectImports(
+                    of: sources, underRoot: root, onItemStart: onItemStart)
                 DispatchQueue.main.async {
                     guard let self, self.externalProjectImportSession?.id == sessionID else { return }
                     self.externalProjectImportSession?.plan = plans

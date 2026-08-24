@@ -342,9 +342,12 @@ public final class WorkspaceManager {
     // MARK: - 外部项目导入
 
     /// 导入 dry-run：逐项校验来源、算根目录下的唯一目标名、统计待转载记忆。
-    public func planExternalProjectImports(of sources: [URL],
-                                           underRoot root: URL) throws -> [ExternalProjectImportPlan] {
-        try importer.planImports(of: sources, underRoot: root)
+    /// onItemStart 逐项回调（序号从 1 计），供 UI 报检测进度。
+    public func planExternalProjectImports(
+        of sources: [URL], underRoot root: URL,
+        onItemStart: (@Sendable (Int, Int, String) -> Void)? = nil)
+        throws -> [ExternalProjectImportPlan] {
+        try importer.planImports(of: sources, underRoot: root, onItemStart: onItemStart)
     }
 
     /// 批量导入外部项目：每个文件夹整体搬进根目录成为新编码空间（移动 +

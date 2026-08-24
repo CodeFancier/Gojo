@@ -13,6 +13,8 @@ struct ExternalProjectImportSession: Identifiable {
     var migrateMemory: Bool = true
     /// 后台 dry-run 的导入计划（逐项）；nil = 计算中（或校验失败见 errorMessage）。
     var plan: [ExternalProjectImportPlan]?
+    /// 检测进度：正在检测第几项（1 起）/ 共几项 / 当前项目名。
+    var planProgress: (index: Int, total: Int, name: String)?
     /// 执行结果；存在失败项时留在 sheet 供重试。
     var outcome: ExternalProjectImportOutcome?
     /// dry-run 或导入本身的失败信息（留在 sheet 内展示，不关窗）。
