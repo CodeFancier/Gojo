@@ -17,6 +17,7 @@ struct PublicSpaceDomain: View {
             if state.publicSpaceFolder == nil {
                 emptyState
             } else {
+                publicSpaceBar
                 projectList
             }
         }
@@ -33,6 +34,22 @@ struct PublicSpaceDomain: View {
     }
 
     // MARK: 空态
+
+    /// 公共空间文件夹位置条：设置后常驻显示，随时可更改、在访达打开。
+    /// 不提供「清除」——公共项目可能被编码空间软链引用，解除关联需先逐一处理。
+    private var publicSpaceBar: some View {
+        RootLocationBar(
+            label: "公共空间",
+            url: state.publicSpaceFolder,
+            chooseTitle: "设置公共空间文件夹",
+            menuChangeTitle: "更改公共空间文件夹…",
+            accessibilityName: "公共空间文件夹",
+            onChoose: { state.chooseAndSetPublicSpace() },
+            onReveal: { state.openPublicSpaceInFinder() },
+            onClear: nil)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+    }
 
     private var emptyState: some View {
         VStack(spacing: 14) {

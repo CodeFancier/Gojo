@@ -65,6 +65,9 @@ struct ContentView: View {
         .sheet(item: $state.codingSpaceRenameSession) { _ in
             CodingSpaceRenameSheet()
         }
+        .sheet(item: $state.codingSpaceRootSwitchSession) { _ in
+            CodingSpaceRootSwitchSheet()
+        }
     }
 
     @ViewBuilder private var routedLayout: some View {

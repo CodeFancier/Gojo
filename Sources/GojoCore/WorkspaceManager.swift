@@ -24,6 +24,7 @@ public final class WorkspaceManager {
     private let git: GitService
     private let symlink: SymlinkService
     private let renamer: CodingSpaceRenamer
+    private let rootSwitcher: CodingSpaceRootSwitcher
     private let fm = FileManager.default
 
     public init(configStore: ConfigStore,
@@ -33,6 +34,7 @@ public final class WorkspaceManager {
         self.git = git
         self.symlink = symlink
         self.renamer = CodingSpaceRenamer(configStore: configStore)
+        self.rootSwitcher = CodingSpaceRootSwitcher(configStore: configStore)
     }
 
     // MARK: - 公共空间
@@ -302,6 +304,35 @@ public final class WorkspaceManager {
 
     public func codingSpaceURLs() -> [URL] {
         store.loadIndex().codingSpacePaths.map(URL.init(fileURLWithPath:))
+    }
+
+    // MARK: - 编码空间根目录切换
+
+    /// 切换 dry-run：分类旧根下的登记空间、统计待转载记忆。
+    public func planCodingSpaceRootSwitch(from oldRoot: URL,
+                                          to newRoot: URL) -> CodingSpaceRootSwitchPlan {
+        rootSwitcher.planSwitch(from: oldRoot, to: newRoot)
+    }
+
+    /// 切换根目录；moveSpaces 时把旧根下已登记的空间文件夹搬到新根并更新登记，
+    /// migrateMemory 时对搬运成功的空间转载 agent 记忆（失败项见 outcome，
+    /// 可整体幂等重试），onProgress 逐空间/逐单位回报进度。
+    @discardableResult
+    public func switchCodingSpaceRoot(from oldRoot: URL, to newRoot: URL,
+                                      moveSpaces: Bool, migrateMemory: Bool,
+                                      onProgress: (@Sendable (RootSwitchProgress) -> Void)? = nil)
+        throws -> CodingSpaceRootSwitchOutcome {
+        try rootSwitcher.switchRoot(from: oldRoot, to: newRoot,
+                                    moveSpaces: moveSpaces, migrateMemory: migrateMemory,
+                                    onProgress: onProgress)
+    }
+
+    /// 切换失败后的幂等重试（根路径已切换，只补空间搬运与记忆转载）。
+    @discardableResult
+    public func retryCodingSpaceRootSwitch(_ outcome: CodingSpaceRootSwitchOutcome,
+                                           onProgress: (@Sendable (RootSwitchProgress) -> Void)? = nil)
+        throws -> CodingSpaceRootSwitchOutcome {
+        try rootSwitcher.retry(outcome, onProgress: onProgress)
     }
 
     // MARK: - 编码空间重命名

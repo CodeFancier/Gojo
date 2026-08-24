@@ -16,6 +16,7 @@ final class AppState: ObservableObject {
     @Published var workspaceScanSession: WorkspaceScanSession?
     @Published var codingSpaceNamingSession: CodingSpaceNamingSession?
     @Published var codingSpaceRenameSession: CodingSpaceRenameSession?
+    @Published var codingSpaceRootSwitchSession: CodingSpaceRootSwitchSession?
 
     let manager: WorkspaceManager
     let store: ConfigStore
@@ -94,9 +95,16 @@ final class AppState: ObservableObject {
 
     // MARK: 编码空间根目录
     var codingSpaceRoot: URL? { manager.codingSpaceRootURL() }
+    /// 首次设置直接落盘；已设根且换了目录时走切换确认窗（可一并转移空间与记忆）。
     func chooseAndSetCodingSpaceRoot() {
         guard let url = pickFolder(message: "选择编码空间根目录") else { return }
-        run { try manager.setCodingSpaceRoot(url) }
+        guard let oldRoot = codingSpaceRoot?.standardizedFileURL else {
+            run { try manager.setCodingSpaceRoot(url) }
+            return
+        }
+        let newRoot = url.standardizedFileURL
+        guard oldRoot.path != newRoot.path else { return }
+        startCodingSpaceRootSwitch(from: oldRoot, to: newRoot)
     }
     func clearCodingSpaceRoot() {
         run { try manager.clearCodingSpaceRoot() }
@@ -106,10 +114,138 @@ final class AppState: ObservableObject {
         run { try launcher.launch(.finder, path: root) }
     }
 
+    // MARK: 编码空间根目录切换
+
+    /// 打开切换确认窗并后台 dry-run 转移计划（待转移空间清单 + 记忆计数）。
+    func startCodingSpaceRootSwitch(from oldRoot: URL, to newRoot: URL) {
+        let session = CodingSpaceRootSwitchSession(oldRoot: oldRoot, newRoot: newRoot)
+        codingSpaceRootSwitchSession = session
+        let sessionID = session.id
+        let manager = self.manager
+        asyncQueue.async { [weak self] in
+            let plan = manager.planCodingSpaceRootSwitch(from: oldRoot, to: newRoot)
+            DispatchQueue.main.async {
+                guard let self, self.codingSpaceRootSwitchSession?.id == sessionID else { return }
+                self.codingSpaceRootSwitchSession?.plan = plan
+            }
+        }
+    }
+
+    func setRootSwitchMoveSpaces(_ on: Bool) {
+        codingSpaceRootSwitchSession?.moveSpaces = on
+    }
+
+    func setRootSwitchMigration(_ on: Bool) {
+        codingSpaceRootSwitchSession?.migrateMemory = on
+    }
+
+    func dismissCodingSpaceRootSwitch() {
+        guard codingSpaceRootSwitchSession?.executing != true else { return }
+        codingSpaceRootSwitchSession = nil
+    }
+
+    /// 确认切换：逐空间搬运（可选）→ 根路径切换 → 记忆转载（可选）；
+    /// 全部成功直接关窗，有失败项留在窗内供重试。当前在被移动空间内时路由跟随新路径。
+    func confirmCodingSpaceRootSwitch() {
+        guard let session = codingSpaceRootSwitchSession,
+              !session.executing, session.outcome == nil, session.plan != nil else { return }
+        let moveSpaces = session.moveSpaces
+        let migrateMemory = session.migrateMemory
+        let oldRoot = session.oldRoot
+        let newRoot = session.newRoot
+        let sessionID = session.id
+        codingSpaceRootSwitchSession?.executing = true
+        let manager = self.manager
+        let onProgress: @Sendable (RootSwitchProgress) -> Void = { [weak self] progress in
+            DispatchQueue.main.async {
+                guard let self, self.codingSpaceRootSwitchSession?.id == sessionID else { return }
+                self.codingSpaceRootSwitchSession?.progress = progress
+            }
+        }
+        asyncQueue.async { [weak self] in
+            do {
+                let outcome = try manager.switchCodingSpaceRoot(
+                    from: oldRoot, to: newRoot,
+                    moveSpaces: moveSpaces, migrateMemory: migrateMemory,
+                    onProgress: onProgress)
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.followRoute(afterMoving: outcome.moved)
+                    if outcome.isComplete {
+                        self.codingSpaceRootSwitchSession = nil
+                    } else if self.codingSpaceRootSwitchSession?.id == sessionID {
+                        self.codingSpaceRootSwitchSession?.executing = false
+                        self.codingSpaceRootSwitchSession?.outcome = outcome
+                    }
+                    self.reload()
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    guard let self, self.codingSpaceRootSwitchSession?.id == sessionID else { return }
+                    self.codingSpaceRootSwitchSession?.executing = false
+                    self.codingSpaceRootSwitchSession?.errorMessage = "\(error)"
+                    // 根路径切换抛错前可能已有空间搬完，刷新列表反映实际状态。
+                    self.reload()
+                }
+            }
+        }
+    }
+
+    /// 失败后的幂等重试（根路径已切换，只补空间搬运与记忆转载）。
+    func retryCodingSpaceRootSwitch() {
+        guard let session = codingSpaceRootSwitchSession,
+              let outcome = session.outcome, !session.executing else { return }
+        let sessionID = session.id
+        codingSpaceRootSwitchSession?.executing = true
+        let manager = self.manager
+        let onProgress: @Sendable (RootSwitchProgress) -> Void = { [weak self] progress in
+            DispatchQueue.main.async {
+                guard let self, self.codingSpaceRootSwitchSession?.id == sessionID else { return }
+                self.codingSpaceRootSwitchSession?.progress = progress
+            }
+        }
+        asyncQueue.async { [weak self] in
+            do {
+                let newOutcome = try manager.retryCodingSpaceRootSwitch(
+                    outcome, onProgress: onProgress)
+                DispatchQueue.main.async {
+                    guard let self, self.codingSpaceRootSwitchSession?.id == sessionID else { return }
+                    self.followRoute(afterMoving: newOutcome.moved)
+                    if newOutcome.isComplete {
+                        self.codingSpaceRootSwitchSession = nil
+                    } else {
+                        self.codingSpaceRootSwitchSession?.executing = false
+                        self.codingSpaceRootSwitchSession?.outcome = newOutcome
+                    }
+                    self.reload()
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    guard let self, self.codingSpaceRootSwitchSession?.id == sessionID else { return }
+                    self.codingSpaceRootSwitchSession?.executing = false
+                    self.codingSpaceRootSwitchSession?.errorMessage = "\(error)"
+                }
+            }
+        }
+    }
+
+    /// 当前路由在被移动的空间内时，跟随到新路径。
+    private func followRoute(afterMoving moved: [RootSwitchSpace]) {
+        guard case .codingSpace(let current) = route else { return }
+        let currentPath = current.standardizedFileURL.path
+        if let space = moved.first(where: { $0.oldURL.path == currentPath }) {
+            route = .codingSpace(space.newURL)
+        }
+    }
+
     // MARK: 公共空间
     func chooseAndSetPublicSpace() {
         guard let url = pickFolder(message: "选择公共空间文件夹") else { return }
         run { try manager.setPublicSpace(url) }
+    }
+    func openPublicSpaceInFinder() {
+        guard let space = publicSpaceFolder else { return }
+        run { try launcher.launch(.finder, path: space) }
     }
     func addPublicProject(name: String, url: String) {
         run { try manager.addPublicProject(name: name, url: url) }
