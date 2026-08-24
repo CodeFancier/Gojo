@@ -6,6 +6,7 @@ import GojoCore
 /// 其余，失败项留在窗内，可幂等重试。
 struct ExternalProjectImportSheet: View {
     @EnvironmentObject private var state: AppState
+    @State private var confirmingPublicSpaceRemoval = false
 
     private var session: ExternalProjectImportSession? {
         state.externalProjectImportSession
@@ -37,13 +38,21 @@ struct ExternalProjectImportSheet: View {
                             .font(.callout)
                             .foregroundStyle(Color.warmAmber)
                         if session.publicSpaceBlocked {
-                            Button("确定，移除公共空间") {
-                                state.removePublicSpaceAndContinueImport()
+                            Button("移除公共空间…") {
+                                confirmingPublicSpaceRemoval = true
                             }
                             .controlSize(.small)
                             Text("将解除公共空间设置（磁盘文件不动），随后继续导入；仍被编码空间软链引用的仓库搬走后，引用会断开")
                                 .font(.caption)
                                 .foregroundStyle(Color.textTertiary)
+                                .alert("移除公共空间设置？", isPresented: $confirmingPublicSpaceRemoval) {
+                                    Button("移除并继续导入", role: .destructive) {
+                                        state.removePublicSpaceAndContinueImport()
+                                    }
+                                    Button("取消", role: .cancel) {}
+                                } message: {
+                                    Text("仅解除公共空间的设置记录，不删除任何文件——公共仓库、清单、编码空间软链全部保留，之后可随时在公共空间页重新指定同一文件夹恢复。")
+                                }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
