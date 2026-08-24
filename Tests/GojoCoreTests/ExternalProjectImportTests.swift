@@ -95,9 +95,17 @@ final class ExternalProjectImportTests: XCTestCase {
         let insideRoot = rootURL.appendingPathComponent("already-here", isDirectory: true)
         try fm.createDirectory(at: insideRoot, withIntermediateDirectories: true)
 
-        for bad in [publicRepo, otherSpace, otherSpaceMember, rootURL, insideRoot] {
-            XCTAssertThrowsError(try importer.planImports(of: [bad], underRoot: rootURL)) {
-                XCTAssertEqual($0 as? WorkspaceError, .unsafeImportSource(bad.standardizedFileURL.path))
+        // 逐项断言：每种不安全来源对应各自的拒绝理由（文案见 errorDescription）。
+        let cases: [(source: URL, error: WorkspaceError)] = [
+            (publicRepo, .importSourceInsidePublicSpace(publicRepo.standardizedFileURL.path)),
+            (otherSpace, .importSourceInsideCodingSpace(otherSpace.standardizedFileURL.path)),
+            (otherSpaceMember, .importSourceInsideCodingSpace(otherSpaceMember.standardizedFileURL.path)),
+            (rootURL, .importSourceInsideRoot(rootURL.standardizedFileURL.path)),
+            (insideRoot, .importSourceInsideRoot(insideRoot.standardizedFileURL.path)),
+        ]
+        for bad in cases {
+            XCTAssertThrowsError(try importer.planImports(of: [bad.source], underRoot: rootURL)) {
+                XCTAssertEqual($0 as? WorkspaceError, bad.error)
             }
         }
         let missing = sandbox.appendingPathComponent("nope")

@@ -17,8 +17,66 @@ public enum WorkspaceError: Error, Equatable {
     case unsafeCodingSpacePath(String)
     case invalidCodingSpaceName
     case codingSpaceNameCollision(String)
-    case unsafeImportSource(String)
+    /// 来源是家目录或磁盘根本身（搬走会毁掉用户环境）。
+    case importSourceTooBroad(String)
+    /// 来源是编码空间根目录或其内——用「搜索已存在项目」登记即可，无需搬入。
+    case importSourceInsideRoot(String)
+    /// 来源在公共空间内——公共仓库被成员软链引用，搬走断链。
+    case importSourceInsidePublicSpace(String)
+    /// 来源是已登记编码空间自身或其内（防搬走别的空间的成员/清单）。
+    case importSourceInsideCodingSpace(String)
     case importSourceMissing(String)
+}
+
+extension WorkspaceError: LocalizedError {
+    /// 所有错误的中文描述——窗内 `\(error)` 直接取这里的文案，
+    /// 没有它用户只会看到英文 case 名（如 unsafeImportSource("…")）。
+    public var errorDescription: String? {
+        switch self {
+        case .noPublicSpace:
+            return "尚未设置公共空间"
+        case .publicProjectNotFound:
+            return "公共项目不存在"
+        case .publicProjectNotCloned(let name):
+            return "公共项目「\(name)」尚未克隆"
+        case .memberNotFound(let name):
+            return "成员「\(name)」不存在"
+        case .notASymlinkMember(let name):
+            return "成员「\(name)」不是软链成员"
+        case .notAGitMember(let name):
+            return "成员「\(name)」不是 Git 成员"
+        case .memberNameCollision(let name):
+            return "空间内已有同名项「\(name)」"
+        case .publicProjectNameCollision(let name):
+            return "公共空间已有同名项目「\(name)」"
+        case .publicProjectInUse(let name):
+            return "公共项目「\(name)」正被编码空间使用"
+        case .unsafePublicProjectPath(let path):
+            return "公共项目路径不安全：\(path)"
+        case .nestedPublicProjectNotFound(let path):
+            return "嵌套仓库不存在：\(path)"
+        case .codingSpaceNotFound(let path):
+            return "编码空间不存在：\(path)"
+        case .codingSpaceFolderMissing(let path):
+            return "编码空间文件夹缺失：\(path)"
+        case .unsafeCodingSpacePath(let path):
+            return "编码空间路径不安全：\(path)"
+        case .invalidCodingSpaceName:
+            return "无效的编码空间名称"
+        case .codingSpaceNameCollision(let name):
+            return "已存在同名编码空间「\(name)」"
+        case .importSourceTooBroad(let path):
+            return "无法导入 \(path)：不能选择家目录或磁盘根本身"
+        case .importSourceInsideRoot(let path):
+            return "无法导入 \(path)：这个文件夹已经在编码空间根目录里，用「搜索已存在项目」登记即可"
+        case .importSourceInsidePublicSpace(let path):
+            return "无法导入 \(path)：这个文件夹在公共空间内，搬走会断开编码空间的引用"
+        case .importSourceInsideCodingSpace(let path):
+            return "无法导入 \(path)：这个文件夹已是编码空间或在某个编码空间内"
+        case .importSourceMissing(let path):
+            return "来源文件夹不存在：\(path)"
+        }
+    }
 }
 
 public final class WorkspaceManager {

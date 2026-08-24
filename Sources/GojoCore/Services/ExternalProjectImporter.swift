@@ -206,21 +206,23 @@ public final class ExternalProjectImporter: @unchecked Sendable {
         // URL 的 == 在各平台对同路径实例行为不一致（Linux corelibs 上存在
         // 同 path 不等的实例），统一按标准化 path 字符串比较——与
         // CodingSpaceRootSwitcher.updateRegistration 同一模式。
-        if source.path == home.path || source.path == rootFS.path
-                || source.path == root.path || source.path.hasPrefix(root.path + "/") {
-            throw WorkspaceError.unsafeImportSource(source.path)
+        if source.path == home.path || source.path == rootFS.path {
+            throw WorkspaceError.importSourceTooBroad(source.path)
+        }
+        if source.path == root.path || source.path.hasPrefix(root.path + "/") {
+            throw WorkspaceError.importSourceInsideRoot(source.path)
         }
 
         if let publicPath = store.loadIndex().publicSpacePath {
             let publicSpace = URL(fileURLWithPath: publicPath).standardizedFileURL
             if source.path == publicSpace.path || source.path.hasPrefix(publicSpace.path + "/") {
-                throw WorkspaceError.unsafeImportSource(source.path)
+                throw WorkspaceError.importSourceInsidePublicSpace(source.path)
             }
         }
         for path in store.loadIndex().codingSpacePaths {
             let registered = URL(fileURLWithPath: path).standardizedFileURL
             if source.path == registered.path || source.path.hasPrefix(registered.path + "/") {
-                throw WorkspaceError.unsafeImportSource(source.path)
+                throw WorkspaceError.importSourceInsideCodingSpace(source.path)
             }
         }
     }
