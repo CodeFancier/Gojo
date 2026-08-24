@@ -179,12 +179,21 @@ public struct ClaudeMemoryMigrator: @unchecked Sendable, AgentMemoryMigrator {
 /// Codex 的会话在 `~/.codex/sessions/**/*.jsonl`，cwd 写死在每行的
 /// `payload.cwd`（session_meta / turn_context 等）。迁移 = 逐行 JSON 解析并
 /// 替换旧 cwd 为新 cwd；未修改行保留原始字节，有替换才原子写回（幂等）。
-public struct CodexMemoryMigrator: @unchecked Sendable, AgentMemoryMigrator {
+///
+/// 引用类型 + 扫描缓存：判归属必须全量读会话首行（重度用户数千文件，
+/// 每文件开句柄读 64KB），而一次导入流程要按项目反复统计（批量 dry-run
+/// 逐项 plan、migrate 前算进度分母）——缓存把 N 次全量扫描并为一次。
+/// 会话是静态历史数据，流程（秒级）内新增会话不入缓存，可接受。
+/// - Note: `@unchecked`：缓存仅在调用方的串行队列上访问（与
+///   `AgentMemoryReader` 对 FileManager 的处理同理）。
+public final class CodexMemoryMigrator: @unchecked Sendable, AgentMemoryMigrator {
     public let kind: AgentKind = .codex
     private let home: URL
     private let fm = FileManager.default
     /// 超大文件放弃重写并报告（极端会话；防一次性读入撑爆内存）。
     private let maxRewriteBytes = 128 * 1024 * 1024
+    /// 全量扫描缓存：文件 → 首行 cwd。nil = 尚未扫描。
+    private var scanCache: [(file: URL, cwd: String?)]?
 
     public init(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
         self.home = home
@@ -194,14 +203,22 @@ public struct CodexMemoryMigrator: @unchecked Sendable, AgentMemoryMigrator {
         home.appendingPathComponent(".codex/sessions", isDirectory: true)
     }
 
+    /// 全量扫描一遍（文件枚举 + 首行 cwd 解析），之后走缓存。
+    private func scannedSessions() -> [(file: URL, cwd: String?)] {
+        if let scanCache { return scanCache }
+        let scan = sessionFiles().map { ($0, firstSessionCWD(of: $0)) }
+        scanCache = scan
+        return scan
+    }
+
     public func plan(_ moves: [(old: URL, new: URL)]) -> AgentMigrationPlan {
         let map = Self.pathMap(moves)
         let resolved = Self.resolvedPathSet(moves)
         guard !map.isEmpty || !resolved.isEmpty else { return .empty }
         var sessions = 0
         var unaffected = 0
-        for file in sessionFiles() {
-            guard let cwd = firstSessionCWD(of: file) else { continue }
+        for (_, cwd) in scannedSessions() {
+            guard let cwd else { continue }
             if map[cwd] != nil {
                 sessions += 1
             } else if resolved.contains(cwd) {
@@ -221,8 +238,8 @@ public struct CodexMemoryMigrator: @unchecked Sendable, AgentMemoryMigrator {
         let map = Self.pathMap(moves)
         guard !map.isEmpty else { return [] }
         var results: [AgentMigrationItemResult] = []
-        for file in sessionFiles() {
-            guard let cwd = firstSessionCWD(of: file), let newCWD = map[cwd] else { continue }
+        for (file, cwd) in scannedSessions() {
+            guard let cwd, let newCWD = map[cwd] else { continue }
             do {
                 _ = try rewriteSessionFile(file, from: cwd, to: newCWD)
             } catch {
@@ -235,8 +252,9 @@ public struct CodexMemoryMigrator: @unchecked Sendable, AgentMemoryMigrator {
     }
 
     private func sessionFiles() -> [URL] {
-        guard let en = fm.enumerator(at: sessionsRoot,
-                                     includingPropertiesForKeys: nil) else { return [] }
+        let en = fm.enumerator(at: sessionsRoot, includingPropertiesForKeys: nil,
+                               errorHandler: { _, _ in true })   // 坏链接/无权限的子树跳过不中断
+        guard let en else { return [] }
         return (en.compactMap { $0 as? URL })
             .filter { $0.pathExtension.lowercased() == "jsonl" }
     }
