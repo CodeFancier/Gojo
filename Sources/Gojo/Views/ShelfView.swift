@@ -50,24 +50,26 @@ struct ShelfView: View {
                 Button {
                     state.chooseAndImportExternalProject()
                 } label: {
-                    Label("导入项目", systemImage: "arrow.down.folder")
-                        .labelStyle(.iconOnly)
+                    // 显式 Image 而非 Label(.iconOnly)：iconOnly 样式经固定尺寸
+                    // frame 提案后图标测量可能落空（显示空白/溢出），Image 布局可控。
+                    Image(systemName: "arrow.down.folder")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(Color.textSecondary)
                         .frame(width: 30, height: 30)
                         .background(Color.lightBlue.opacity(0.12), in: Circle())
+                        .accessibilityLabel("导入项目")
                 }
                 .buttonStyle(.plain)
                 .help("把空间外的项目文件夹移动到根目录并生成新编码空间，可一并迁移助手记忆")
                 Button {
                     state.startWorkspaceScan()
                 } label: {
-                    Label("搜索已存在项目", systemImage: "rectangle.and.text.magnifyingglass")
-                        .labelStyle(.iconOnly)
+                    Image(systemName: "rectangle.and.text.magnifyingglass")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(Color.textSecondary)
                         .frame(width: 30, height: 30)
                         .background(Color.lightBlue.opacity(0.12), in: Circle())
+                        .accessibilityLabel("搜索已存在项目")
                 }
                 .buttonStyle(.plain)
                 .help("搜索编码空间根目录下的已存在项目，登记为独立编码空间")
