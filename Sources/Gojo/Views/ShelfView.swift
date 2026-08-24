@@ -54,11 +54,11 @@ struct ShelfView: View {
                         .labelStyle(.iconOnly)
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(Color.textSecondary)
-                        .padding(8)
+                        .frame(width: 30, height: 30)
                         .background(Color.lightBlue.opacity(0.12), in: Circle())
                 }
                 .buttonStyle(.plain)
-                .help("把空间外的项目文件夹导入某个编码空间，可一并迁移助手记忆")
+                .help("把空间外的项目文件夹移动到根目录并生成新编码空间，可一并迁移助手记忆")
                 Button {
                     state.startWorkspaceScan()
                 } label: {
@@ -66,7 +66,7 @@ struct ShelfView: View {
                         .labelStyle(.iconOnly)
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(Color.textSecondary)
-                        .padding(8)
+                        .frame(width: 30, height: 30)
                         .background(Color.lightBlue.opacity(0.12), in: Circle())
                 }
                 .buttonStyle(.plain)

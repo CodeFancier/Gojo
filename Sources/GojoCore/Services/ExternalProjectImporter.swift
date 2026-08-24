@@ -1,127 +1,198 @@
 import Foundation
 
-/// 外部项目导入编排。两种形态：
-/// - **移动**（仅 Git 项目）：文件夹整体搬进编码空间，扫描端以 standalone
-///   成员发现；项目 cwd 变化，挂在旧路径下的 agent 记忆一并转载（与重命名/
-///   换根同一套迁移管线）。
-/// - **软链**（任意项目）：只在空间内建链接指向原位（linkExternalProject），
-///   不动物理位置——getcwd 解析成真实路径，记忆天然保持关联，无需转载。
-///
-/// Gojo 自身无状态要更新（外部项目不入清单、登记不动），只有磁盘移动与
-/// 外部记忆两个动作；记忆转载 best-effort，失败逐项报告、可幂等重试。
+/// 外部项目导入编排：把空间外的项目文件夹整体搬进编码空间根目录，文件夹
+/// 本身成为新编码空间（与「搜索已存在项目」登记的空间同一形态）。逐项
+/// 「移动 + 写清单 + 登记」原子提交（登记失败把目录挪回原处），搬完即转载
+/// 该项目的 agent 记忆——挂在旧路径下的 Claude/Codex 记忆搬到新路径主键下
+/// （与重命名/换根同一套迁移管线）。单项失败不阻断其余；记忆转载
+/// best-effort，失败逐项报告、可幂等重试。
 public final class ExternalProjectImporter: @unchecked Sendable {
     private let store: ConfigStore
-    private let symlink: SymlinkService
     private let migration: AgentMemoryMigrationService
     private let fm = FileManager.default
 
     public init(configStore: ConfigStore,
-                symlink: SymlinkService = SymlinkService(),
                 home: URL = FileManager.default.homeDirectoryForCurrentUser) {
         self.store = configStore
-        self.symlink = symlink
         self.migration = AgentMemoryMigrationService(home: home)
     }
 
     // MARK: dry-run
 
-    /// 预检：校验来源安全、算目标位置与形态、统计要转载的记忆。不落任何盘。
-    public func planImport(of source: URL, into space: URL) throws -> ExternalProjectImportPlan {
-        let src = source.standardizedFileURL
-        let destination = space.standardizedFileURL
-            .appendingPathComponent(src.lastPathComponent, isDirectory: true)
-        try validateSource(src, into: space.standardizedFileURL)
-        if itemExists(at: destination) {
-            throw WorkspaceError.memberNameCollision(src.lastPathComponent)
+    /// 批量预检：逐项校验来源安全、算根目录下的唯一目标名（与磁盘已有项及
+    /// 同批已计划名重名时追加 _2/_3）、统计要转载的记忆。不落任何盘。
+    /// 任一项来源不安全即整体抛错——选择面板阶段就该发现并拦下。
+    public func planImports(of sources: [URL],
+                            underRoot root: URL) throws -> [ExternalProjectImportPlan] {
+        let rootStd = root.standardizedFileURL
+        var usedNames: Set<String> = []
+        var plans: [ExternalProjectImportPlan] = []
+        for source in sources {
+            let src = source.standardizedFileURL
+            try validateSource(src, underRoot: rootStd)
+            let name = WorkspaceManager.uniqueCodingSpaceFolderName(
+                base: src.lastPathComponent, in: rootStd, usedNames: usedNames)
+            usedNames.insert(name)
+            let destination = rootStd.appendingPathComponent(name, isDirectory: true)
+            let isGit = fm.fileExists(atPath: src.appendingPathComponent(".git").path)
+            let memoryPlans = migration.plan(
+                AgentMemoryMigrationService.affectedMoves(oldSpace: src, newSpace: destination))
+            plans.append(ExternalProjectImportPlan(
+                source: src, destination: destination, folderName: name,
+                isGitRepository: isGit,
+                claude: memoryPlans[.claude] ?? .empty,
+                codex: memoryPlans[.codex] ?? .empty))
         }
-        let isGit = fm.fileExists(atPath: src.appendingPathComponent(".git").path)
-        let plans = migration.plan(AgentMemoryMigrationService.affectedMoves(
-            oldSpace: src, newSpace: destination))
-        return ExternalProjectImportPlan(
-            source: src, destination: destination,
-            folderName: src.lastPathComponent,
-            isGitRepository: isGit,
-            claude: plans[.claude] ?? .empty, codex: plans[.codex] ?? .empty)
+        return plans
     }
 
     // MARK: 执行
 
-    public func importProject(_ plan: ExternalProjectImportPlan,
-                              moveFolder: Bool, migrateMemory: Bool,
-                              onProgress: (@Sendable (AgentMigrationProgress) -> Void)? = nil)
-        throws -> ExternalProjectImportOutcome {
-        // 防御性复查：计划与执行之间磁盘可能变化。
-        try validateSource(plan.source, into: plan.destination.deletingLastPathComponent())
-        if itemExists(at: plan.destination) {
-            throw WorkspaceError.memberNameCollision(plan.folderName)
-        }
-
-        if moveFolder {
-            guard plan.isGitRepository else {
-                throw WorkspaceError.importMoveRequiresGit(plan.folderName)
+    /// 批量导入：逐项「移动 + 写清单 + 登记」原子提交，搬完即转载该项目的
+    /// 记忆（migrateMemory 时）——单项失败不阻断其余，迁移结果天然归属单项。
+    public func importProjects(_ plans: [ExternalProjectImportPlan],
+                               migrateMemory: Bool,
+                               onProgress: (@Sendable (ExternalImportProgress) -> Void)? = nil)
+        -> ExternalProjectImportOutcome {
+        var items: [ExternalProjectImportItemOutcome] = []
+        let total = plans.count
+        for (index, plan) in plans.enumerated() {
+            onProgress?(.moving(name: plan.folderName, completed: index, total: total))
+            // 计划与执行之间磁盘可能变化，防御性复查目标冲突。
+            if itemExists(at: plan.destination) {
+                items.append(ExternalProjectImportItemOutcome(
+                    plan: plan, importError: "目标已存在同名文件夹"))
+                continue
             }
-            guard fm.fileExists(atPath: plan.source.path) else {
-                throw WorkspaceError.importSourceMissing(plan.source.path)
+            do {
+                try importOne(plan)
+                let results = migrateMemory
+                    ? migration.migrate(Self.moves(for: [plan]),
+                                        onProgress: migratingCallback(plan, onProgress))
+                    : []
+                items.append(ExternalProjectImportItemOutcome(
+                    plan: plan, migrationResults: results))
+            } catch {
+                items.append(ExternalProjectImportItemOutcome(
+                    plan: plan, importError: "\(error)"))
             }
-            try fm.moveItem(at: plan.source, to: plan.destination)
-            let results = migrateMemory
-                ? migration.migrate(
-                    AgentMemoryMigrationService.affectedMoves(
-                        oldSpace: plan.source, newSpace: plan.destination),
-                    onProgress: onProgress)
-                : []
-            return ExternalProjectImportOutcome(
-                source: plan.source, destination: plan.destination,
-                linked: false, migrationResults: results)
         }
-
-        // 软链：记忆挂在真实路径下不受影响，无需转载。
-        try symlink.createSymlink(at: plan.destination, pointingTo: plan.source)
-        return ExternalProjectImportOutcome(
-            source: plan.source, destination: plan.destination, linked: true)
+        onProgress?(.moving(name: "", completed: total, total: total))
+        return ExternalProjectImportOutcome(items: items)
     }
 
-    /// 记忆转载失败后的幂等重试（移动/软链已完成）。
+    /// 幂等重试：对导入失败的项目再搬一次（旧处已不在则视为无需处理），
+    /// 已建成空间的记忆也再转一次（迁移器自身幂等），仍逐项推进。
     public func retry(_ outcome: ExternalProjectImportOutcome,
-                      onProgress: (@Sendable (AgentMigrationProgress) -> Void)? = nil)
+                      onProgress: (@Sendable (ExternalImportProgress) -> Void)? = nil)
         -> ExternalProjectImportOutcome {
-        let results = migration.migrate(
-            AgentMemoryMigrationService.affectedMoves(
-                oldSpace: outcome.source, newSpace: outcome.destination),
-            onProgress: onProgress)
-        return ExternalProjectImportOutcome(
-            source: outcome.source, destination: outcome.destination,
-            linked: outcome.linked, migrationResults: results)
+        var items: [ExternalProjectImportItemOutcome] = []
+        let pending = outcome.importFailures.map(\.plan)
+        let succeeded = outcome.items.filter { $0.importError == nil }.map(\.plan)
+        let total = pending.count
+        for (index, plan) in pending.enumerated() {
+            onProgress?(.moving(name: plan.folderName, completed: index, total: total))
+            // 幂等：旧处已不在 = 上次实际已成功（或被外部移动），不再碰。
+            guard fm.fileExists(atPath: plan.source.path) else { continue }
+            if itemExists(at: plan.destination) {
+                items.append(ExternalProjectImportItemOutcome(
+                    plan: plan, importError: "目标已存在同名文件夹"))
+                continue
+            }
+            do {
+                try importOne(plan)
+                items.append(ExternalProjectImportItemOutcome(plan: plan))
+            } catch {
+                items.append(ExternalProjectImportItemOutcome(
+                    plan: plan, importError: "\(error)"))
+            }
+        }
+        onProgress?(.moving(name: "", completed: total, total: total))
+
+        // 已建成空间（含本次补搬成功的）按原批顺序记忆重转，结果覆盖归位。
+        var doneByID = Dictionary(uniqueKeysWithValues: succeeded.map { ($0.id, $0) })
+        for item in items where item.importError == nil { doneByID[item.plan.id] = item.plan }
+        for original in outcome.items {
+            guard let plan = doneByID[original.plan.id] else { continue }
+            let results = migration.migrate(Self.moves(for: [plan]),
+                                            onProgress: migratingCallback(plan, onProgress))
+            if let i = items.firstIndex(where: { $0.plan.id == plan.id }) {
+                items[i] = ExternalProjectImportItemOutcome(
+                    plan: plan, migrationResults: results)
+            } else {
+                items.append(ExternalProjectImportItemOutcome(
+                    plan: plan, migrationResults: results))
+            }
+        }
+        return ExternalProjectImportOutcome(items: items)
     }
 
     // MARK: 私有
 
-    /// 来源安全校验：须为现存目录，且不得是家/根目录、目标空间自身或其内、
-    /// 公共空间内（仓库被软链引用，搬走断链）、任何已登记编码空间内（防搬走
-    /// 别的空间的成员/清单）。
-    private func validateSource(_ source: URL, into space: URL) throws {
+    /// 单项「移动 + 写清单 + 登记」原子提交：登记侧写失败时把目录挪回原处。
+    private func importOne(_ plan: ExternalProjectImportPlan) throws {
+        guard fm.fileExists(atPath: plan.source.path) else {
+            throw WorkspaceError.importSourceMissing(plan.source.path)
+        }
+        try fm.moveItem(at: plan.source, to: plan.destination)
+        do {
+            try store.saveWorkspace(WorkspaceManifest(name: plan.folderName),
+                                    at: plan.destination)
+            var index = store.loadIndex()
+            if !index.codingSpacePaths.contains(plan.destination.path) {
+                index.codingSpacePaths.append(plan.destination.path)
+            }
+            try store.saveIndex(index)
+        } catch {
+            try? fm.moveItem(at: plan.destination, to: plan.source)
+            throw error
+        }
+    }
+
+    /// 来源安全校验：须为现存目录，且不得是家/根目录、根目录自身或其内
+    /// （那属于「搜索已存在项目」的领域）、公共空间内（仓库被软链引用，
+    /// 搬走断链）、任何已登记编码空间内或其自身（防搬走别的空间的成员/清单）。
+    private func validateSource(_ source: URL, underRoot root: URL) throws {
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: source.path, isDirectory: &isDir), isDir.boolValue else {
             throw WorkspaceError.importSourceMissing(source.path)
         }
         let home = fm.homeDirectoryForCurrentUser.standardizedFileURL
-        let root = URL(fileURLWithPath: "/").standardizedFileURL
-        if source == home || source == root || source == space
-                || source.path.hasPrefix(space.path + "/") {
+        let rootFS = URL(fileURLWithPath: "/").standardizedFileURL
+        // URL 的 == 在各平台对同路径实例行为不一致（Linux corelibs 上存在
+        // 同 path 不等的实例），统一按标准化 path 字符串比较——与
+        // CodingSpaceRootSwitcher.updateRegistration 同一模式。
+        if source.path == home.path || source.path == rootFS.path
+                || source.path == root.path || source.path.hasPrefix(root.path + "/") {
             throw WorkspaceError.unsafeImportSource(source.path)
         }
 
         if let publicPath = store.loadIndex().publicSpacePath {
             let publicSpace = URL(fileURLWithPath: publicPath).standardizedFileURL
-            if source == publicSpace || source.path.hasPrefix(publicSpace.path + "/") {
+            if source.path == publicSpace.path || source.path.hasPrefix(publicSpace.path + "/") {
                 throw WorkspaceError.unsafeImportSource(source.path)
             }
         }
         for path in store.loadIndex().codingSpacePaths {
             let registered = URL(fileURLWithPath: path).standardizedFileURL
-            if source == registered || source.path.hasPrefix(registered.path + "/") {
+            if source.path == registered.path || source.path.hasPrefix(registered.path + "/") {
                 throw WorkspaceError.unsafeImportSource(source.path)
             }
+        }
+    }
+
+    /// 把导入进度回调适配成记忆迁移进度回调（.migrating 包装，带项目名）。
+    private func migratingCallback(_ plan: ExternalProjectImportPlan,
+                                   _ onProgress: (@Sendable (ExternalImportProgress) -> Void)?)
+        -> (@Sendable (AgentMigrationProgress) -> Void)? {
+        guard let onProgress else { return nil }
+        return { progress in onProgress(.migrating(name: plan.folderName, progress: progress)) }
+    }
+
+    /// 建成空间的记忆受影响路径对（空间根 + 直接子项）。
+    private static func moves(for plans: [ExternalProjectImportPlan]) -> [(old: URL, new: URL)] {
+        plans.flatMap {
+            AgentMemoryMigrationService.affectedMoves(oldSpace: $0.source, newSpace: $0.destination)
         }
     }
 

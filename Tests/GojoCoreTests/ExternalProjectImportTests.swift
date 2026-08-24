@@ -1,13 +1,13 @@
 import XCTest
 @testable import GojoCore
 
-/// 外部项目导入（移动 + 记忆转载 / 软链）的测试。
+/// 外部项目批量导入（搬进根目录成新编码空间 + 记忆转载）的测试。
 /// 记忆侧用可注入的临时 home，不碰真实的 ~/.claude 与 ~/.codex。
 final class ExternalProjectImportTests: XCTestCase {
     private let fm = FileManager.default
 
     private var sandbox: URL!
-    private var space: URL!
+    private var root: URL!
     private var external: URL!
     private var home: URL!
     private var store: ConfigStore!
@@ -15,26 +15,27 @@ final class ExternalProjectImportTests: XCTestCase {
     /// 记忆相关用例直接用编排器（注入临时 home）；门面只做登记与扫描验证。
     private var importer: ExternalProjectImporter!
 
-    /// 登记：公共空间 public/ 与编码空间 space-a；外部项目在 sandbox/external 下。
+    /// 登记：公共空间 public/、已有编码空间 spaces/space-a；根目录 root/；
+    /// 外部项目在 sandbox/external 下。
     private func setUpFixture() throws {
         let s = try TestSupport.makeTempDir()
         sandbox = s
-        space = s.appendingPathComponent("spaces/space-a", isDirectory: true)
+        root = s.appendingPathComponent("root", isDirectory: true)
         external = s.appendingPathComponent("external", isDirectory: true)
         home = try TestSupport.makeTempDir()
         store = ConfigStore(baseDirectory: try TestSupport.makeTempDir())
         manager = WorkspaceManager(configStore: store)
         importer = ExternalProjectImporter(configStore: store, home: home)
 
-        try fm.createDirectory(at: space, withIntermediateDirectories: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
         try fm.createDirectory(at: external, withIntermediateDirectories: true)
         var index = store.loadIndex()
         index.publicSpacePath = s.appendingPathComponent("public").path
-        index.codingSpacePaths = [space.path]
+        index.codingSpacePaths = [s.appendingPathComponent("spaces/space-a").path]
         try store.saveIndex(index)
     }
 
-    /// 外部 Git 项目（git init + 一次提交，够 .git 门槛）。
+    /// 外部 Git 项目（git init + 一次提交，够 .git 检测）。
     @discardableResult
     private func makeExternalGitProject(named name: String) throws -> URL {
         try TestSupport.makeLocalGitRepo(named: name, in: external)
@@ -76,26 +77,31 @@ final class ExternalProjectImportTests: XCTestCase {
         return file
     }
 
+    /// 单项目计划便捷入口。
+    private func planOne(_ source: URL) throws -> ExternalProjectImportPlan {
+        try importer.planImports(of: [source], underRoot: root).first!
+    }
+
     // MARK: dry-run 校验
 
     func testPlanRejectsUnsafeSources() throws {
         try setUpFixture()
+        let rootURL: URL = root
         let publicRepo = sandbox.appendingPathComponent("public/lib", isDirectory: true)
         try fm.createDirectory(at: publicRepo, withIntermediateDirectories: true)
-        let otherSpaceMember = space.appendingPathComponent("member", isDirectory: true)
+        let otherSpace = URL(fileURLWithPath: store.loadIndex().codingSpacePaths[0])
+        let otherSpaceMember = otherSpace.appendingPathComponent("member", isDirectory: true)
         try fm.createDirectory(at: otherSpaceMember, withIntermediateDirectories: true)
+        let insideRoot = rootURL.appendingPathComponent("already-here", isDirectory: true)
+        try fm.createDirectory(at: insideRoot, withIntermediateDirectories: true)
 
-        XCTAssertThrowsError(try importer.planImport(of: publicRepo, into: space)) {
-            XCTAssertEqual($0 as? WorkspaceError, .unsafeImportSource(publicRepo.path))
-        }
-        XCTAssertThrowsError(try importer.planImport(of: otherSpaceMember, into: space)) {
-            XCTAssertEqual($0 as? WorkspaceError, .unsafeImportSource(otherSpaceMember.path))
-        }
-        XCTAssertThrowsError(try importer.planImport(of: space, into: space)) {
-            XCTAssertEqual($0 as? WorkspaceError, .unsafeImportSource(space.path))
+        for bad in [publicRepo, otherSpace, otherSpaceMember, rootURL, insideRoot] {
+            XCTAssertThrowsError(try importer.planImports(of: [bad], underRoot: rootURL)) {
+                XCTAssertEqual($0 as? WorkspaceError, .unsafeImportSource(bad.standardizedFileURL.path))
+            }
         }
         let missing = sandbox.appendingPathComponent("nope")
-        XCTAssertThrowsError(try importer.planImport(of: missing, into: space)) {
+        XCTAssertThrowsError(try importer.planImports(of: [missing], underRoot: rootURL)) {
             XCTAssertEqual($0 as? WorkspaceError, .importSourceMissing(missing.path))
         }
     }
@@ -106,47 +112,49 @@ final class ExternalProjectImportTests: XCTestCase {
         try makeClaudeMemory(home, projectPath: app.path)
         try makeCodexSession(home, id: "s1", cwd: app.path)
 
-        let plan = try importer.planImport(of: app, into: space)
+        let plan = try planOne(app)
 
         XCTAssertTrue(plan.isGitRepository)
-        XCTAssertEqual(plan.destination.lastPathComponent, "app")
-        XCTAssertEqual(plan.destination.deletingLastPathComponent().path,
-                       space.standardizedFileURL.path)
+        XCTAssertEqual(plan.folderName, "app")
+        XCTAssertEqual(plan.destination.path,
+                       root.standardizedFileURL.appendingPathComponent("app").path)
         XCTAssertEqual(plan.claude.memoryDocs, 1)
         XCTAssertEqual(plan.codex.sessions, 1)
     }
 
-    func testPlanReportsCollision() throws {
+    /// 重名避让：根目录已有同名文件夹、或同批出现同名，目标名追加 _2/_3。
+    func testPlanDeduplicatesTargetNames() throws {
         try setUpFixture()
-        _ = try makeExternalGitProject(named: "app")
-        try fm.createDirectory(at: space.appendingPathComponent("app", isDirectory: true),
+        let a = try makeExternalPlainProject(named: "app")
+        let b = try makeExternalPlainProject(named: "app")
+        try fm.createDirectory(at: root.appendingPathComponent("app", isDirectory: true),
                                withIntermediateDirectories: true)
 
-        XCTAssertThrowsError(
-            try importer.planImport(of: external.appendingPathComponent("app"), into: space)) {
-            XCTAssertEqual($0 as? WorkspaceError, .memberNameCollision("app"))
-        }
+        let plans = try importer.planImports(of: [a, b], underRoot: root)
+
+        XCTAssertEqual(plans.map(\.folderName), ["app_2", "app_3"])
+        XCTAssertEqual(plans.map(\.destination.lastPathComponent), ["app_2", "app_3"])
     }
 
-    // MARK: 移动导入
+    // MARK: 执行
 
-    func testImportMovesGitProjectAndMigratesMemory() throws {
+    func testImportMovesProjectIntoRootAsCodingSpace() throws {
         try setUpFixture()
         let app = try makeExternalGitProject(named: "app")
         try makeClaudeMemory(home, projectPath: app.path)
         let session = try makeCodexSession(home, id: "s1", cwd: app.path)
-        let plan = try importer.planImport(of: app, into: space)
+        let plan = try planOne(app)
         let dest = plan.destination
 
-        let outcome = try importer.importProject(
-            plan, moveFolder: true, migrateMemory: true)
+        let outcome = importer.importProjects([plan], migrateMemory: true)
 
-        XCTAssertFalse(outcome.linked)
         XCTAssertTrue(outcome.isComplete)
-        // 文件夹搬进空间，扫描发现为 standalone 成员。
-        XCTAssertTrue(fm.fileExists(atPath: dest.appendingPathComponent(".git").path))
+        // 文件夹整体搬进根目录，本身成为新编码空间：登记 + 清单齐备。
         XCTAssertFalse(fm.fileExists(atPath: app.path))
-        XCTAssertTrue(try manager.scanMembers(in: space).contains { $0.folderName == "app" })
+        XCTAssertTrue(fm.fileExists(atPath: dest.appendingPathComponent(".git").path))
+        XCTAssertTrue(store.loadIndex().codingSpacePaths.contains(dest.path))
+        let manifest = try store.loadWorkspace(at: dest)
+        XCTAssertEqual(manifest?.name, "app")
         // 记忆跟随新路径。
         XCTAssertTrue(fm.fileExists(
             atPath: claudeDir(home, for: dest.path)
@@ -157,76 +165,80 @@ final class ExternalProjectImportTests: XCTestCase {
         XCTAssertFalse(text.contains("\"cwd\":\"\(app.path)\""))
     }
 
-    func testImportMoveDisabledKeepsMemoryInPlace() throws {
+    /// 非 Git 项目同样搬进根目录成空间（登记门槛与「搜索已存在项目」一致）。
+    func testImportNonGitProjectAlsoBecomesSpace() throws {
+        try setUpFixture()
+        let plain = try makeExternalPlainProject(named: "notes")
+        let plan = try planOne(plain)
+        XCTAssertFalse(plan.isGitRepository)
+
+        let outcome = importer.importProjects([plan], migrateMemory: true)
+
+        XCTAssertTrue(outcome.isComplete)
+        XCTAssertTrue(fm.fileExists(
+            atPath: plan.destination.appendingPathComponent("notes.md").path))
+        XCTAssertTrue(store.loadIndex().codingSpacePaths.contains(plan.destination.path))
+    }
+
+    func testImportMigrationDisabledKeepsMemoryInPlace() throws {
         try setUpFixture()
         let app = try makeExternalGitProject(named: "app")
         try makeClaudeMemory(home, projectPath: app.path)
-        let plan = try importer.planImport(of: app, into: space)
+        let plan = try planOne(app)
 
-        _ = try importer.importProject(plan, moveFolder: true, migrateMemory: false)
+        _ = importer.importProjects([plan], migrateMemory: false)
 
-        // 文件夹照搬，记忆留在原路径主键下。
+        // 空间照建，记忆留在原路径主键下。
         XCTAssertTrue(fm.fileExists(atPath: plan.destination.path))
         XCTAssertTrue(fm.fileExists(
             atPath: claudeDir(home, for: app.path)
                 .appendingPathComponent("memory/a.md").path))
     }
 
-    func testImportGitProjectAsSymlinkKeepsFolderAndMemory() throws {
+    /// 单项失败不阻断其余：B 目标被占，A 仍建成空间。
+    func testImportSingleFailureDoesNotBlockRest() throws {
         try setUpFixture()
-        let app = try makeExternalGitProject(named: "app")
-        try makeClaudeMemory(home, projectPath: app.path)
-        let plan = try importer.planImport(of: app, into: space)
+        let a = try makeExternalPlainProject(named: "alpha")
+        let b = try makeExternalPlainProject(named: "beta")
+        let plans = try importer.planImports(of: [a, b], underRoot: root)
+        // 计划后人为制造 B 的目标冲突（磁盘在计划与执行间变化）。
+        try fm.createDirectory(at: plans[1].destination, withIntermediateDirectories: true)
 
-        let outcome = try importer.importProject(
-            plan, moveFolder: false, migrateMemory: true)
+        let outcome = importer.importProjects(plans, migrateMemory: false)
 
-        XCTAssertTrue(outcome.linked)
-        XCTAssertTrue(outcome.isComplete)
-        // 文件夹留在原位，软链指向它，扫描发现为外部软链成员。
-        XCTAssertTrue(fm.fileExists(atPath: app.appendingPathComponent(".git").path))
-        XCTAssertEqual(plan.destination.resolvingSymlinksInPath().path, app.path)
-        XCTAssertTrue(try manager.scanMembers(in: space).contains {
-            $0.folderName == "app" && $0.form == .externalSymlink(app.path)
-        })
-        // 软链不动物理路径，记忆保持原位。
-        XCTAssertTrue(fm.fileExists(
-            atPath: claudeDir(home, for: app.path)
-                .appendingPathComponent("memory/a.md").path))
-    }
-
-    func testImportNonGitProjectMustLink() throws {
-        try setUpFixture()
-        let plain = try makeExternalPlainProject(named: "notes")
-        let plan = try importer.planImport(of: plain, into: space)
-        XCTAssertFalse(plan.isGitRepository)
-
-        // 移动模式拒绝：非 Git 目录搬进来不会被识别为成员。
-        XCTAssertThrowsError(
-            try importer.importProject(plan, moveFolder: true, migrateMemory: false)) {
-            XCTAssertEqual($0 as? WorkspaceError, .importMoveRequiresGit("notes"))
-        }
-        // 软链模式可行。
-        let outcome = try importer.importProject(plan, moveFolder: false, migrateMemory: false)
-        XCTAssertTrue(outcome.linked)
-        XCTAssertTrue(fm.fileExists(atPath: plain.appendingPathComponent("notes.md").path))
+        XCTAssertFalse(outcome.isComplete)
+        XCTAssertEqual(outcome.importFailures.count, 1)
+        XCTAssertEqual(outcome.importFailures.first?.plan.folderName, "beta")
+        XCTAssertTrue(fm.fileExists(atPath: plans[0].destination.path))
+        XCTAssertTrue(store.loadIndex().codingSpacePaths.contains(plans[0].destination.path))
+        XCTAssertFalse(store.loadIndex().codingSpacePaths.contains(plans[1].destination.path))
     }
 
     // MARK: 重试
 
-    func testRetryMigrationIsIdempotent() throws {
+    func testRetryCompletesFailedImportAndIsIdempotent() throws {
         try setUpFixture()
         let app = try makeExternalGitProject(named: "app")
         try makeClaudeMemory(home, projectPath: app.path)
-        let plan = try importer.planImport(of: app, into: space)
-        let outcome = try importer.importProject(plan, moveFolder: true, migrateMemory: true)
-        XCTAssertTrue(outcome.isComplete)
+        let plan = try planOne(app)
+        try fm.createDirectory(at: plan.destination, withIntermediateDirectories: true)
+        let outcome = importer.importProjects([plan], migrateMemory: true)
+        XCTAssertFalse(outcome.isComplete)
+        XCTAssertEqual(outcome.importFailures.count, 1)
 
-        // 迁移器幂等：旧目录已搬空，重试不再动任何东西、无新增失败。
+        // 冲突解除后重试：补搬 + 记忆转载。
+        try fm.removeItem(at: plan.destination)
         let retried = importer.retry(outcome)
+
         XCTAssertTrue(retried.isComplete)
+        XCTAssertTrue(fm.fileExists(atPath: plan.destination.appendingPathComponent(".git").path))
+        XCTAssertTrue(store.loadIndex().codingSpacePaths.contains(plan.destination.path))
         XCTAssertTrue(fm.fileExists(
             atPath: claudeDir(home, for: plan.destination.path)
                 .appendingPathComponent("memory/a.md").path))
+
+        // 迁移器幂等：旧目录已搬空，再重试不再动任何东西、无新增失败。
+        let again = importer.retry(retried)
+        XCTAssertTrue(again.isComplete)
     }
 }

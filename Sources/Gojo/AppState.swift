@@ -302,48 +302,38 @@ final class AppState: ObservableObject {
 
     // MARK: 外部项目导入
 
-    /// 首页「导入项目」：选文件夹 → 窗内选目标空间 + dry-run → 确认。
+    /// 首页「导入项目」：未设根目录先选根目录，再多选项目文件夹 → 窗内
+    /// dry-run → 确认。每个文件夹将整体搬进根目录成为新编码空间。
     func chooseAndImportExternalProject() {
-        guard let first = codingSpaces.first else {
-            errorMessage = "还没有编码空间，请先创建一个再导入项目"
-            return
+        let root: URL
+        if let existing = manager.codingSpaceRootURL() {
+            root = existing
+        } else {
+            guard let picked = pickFolder(message: "选择编码空间根目录（项目将导入其下）") else { return }
+            root = picked
+            do { try manager.setCodingSpaceRoot(picked) }
+            catch { errorMessage = "\(error)"; return }
+            reload()
         }
-        guard let url = pickFolder(message: "选择要导入的项目文件夹") else { return }
-        startExternalProjectImport(of: url, into: first)
-    }
-
-    /// 打开导入确认窗并后台 dry-run；来源校验失败把错误留在窗内展示。
-    func startExternalProjectImport(of source: URL, into space: URL) {
-        let session = ExternalProjectImportSession(source: source, targetSpace: space)
-        externalProjectImportSession = session
+        guard let urls = pickFolders(message: "选择要导入的项目文件夹（可多选）"),
+              !urls.isEmpty else { return }
+        externalProjectImportSession = ExternalProjectImportSession(sources: urls, root: root)
         runImportPlan()
     }
 
-    /// 窗内切换目标编码空间：清掉旧计划与错误，对齐新空间重算 dry-run。
-    func setImportTarget(_ space: URL) {
-        guard var session = externalProjectImportSession,
-              !session.executing, session.outcome == nil,
-              session.targetSpace != space else { return }
-        session.targetSpace = space
-        session.plan = nil
-        session.errorMessage = nil
-        externalProjectImportSession = session
-        runImportPlan()
-    }
-
-    /// 后台 dry-run 当前会话的导入计划（校验来源 + 记忆计数）。
+    /// 后台 dry-run 当前会话的导入计划（校验来源 + 目标名 + 记忆计数）。
     private func runImportPlan() {
         guard let session = externalProjectImportSession else { return }
         let sessionID = session.id
-        let source = session.source
-        let target = session.targetSpace
+        let sources = session.sources
+        let root = session.root
         let manager = self.manager
         asyncQueue.async { [weak self] in
             do {
-                let plan = try manager.planExternalProjectImport(of: source, into: target)
+                let plans = try manager.planExternalProjectImports(of: sources, underRoot: root)
                 DispatchQueue.main.async {
                     guard let self, self.externalProjectImportSession?.id == sessionID else { return }
-                    self.externalProjectImportSession?.plan = plan
+                    self.externalProjectImportSession?.plan = plans
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -354,7 +344,6 @@ final class AppState: ObservableObject {
         }
     }
 
-    func setImportMoveFolder(_ on: Bool) { externalProjectImportSession?.moveFolder = on }
     func setImportMigration(_ on: Bool) { externalProjectImportSession?.migrateMemory = on }
 
     func dismissExternalProjectImport() {
@@ -362,60 +351,49 @@ final class AppState: ObservableObject {
         externalProjectImportSession = nil
     }
 
-    /// 确认导入：移动文件夹（Git 项目）或建软链；移动模式可选转载记忆。
-    /// 全部成功直接关窗，记忆有失败项留在窗内供重试。
+    /// 确认导入：逐项搬进根目录建成新编码空间（可选转载记忆）。
+    /// 全部成功直接关窗，失败项留在窗内供重试。
     func confirmExternalProjectImport() {
         guard let session = externalProjectImportSession,
               !session.executing, session.outcome == nil,
-              let plan = session.plan else { return }
-        let moveFolder = session.moveFolder
+              let plans = session.plan else { return }
         let migrateMemory = session.migrateMemory
         let sessionID = session.id
         externalProjectImportSession?.executing = true
         let manager = self.manager
-        let onProgress: @Sendable (AgentMigrationProgress) -> Void = { [weak self] progress in
+        let onProgress: @Sendable (ExternalImportProgress) -> Void = { [weak self] progress in
             DispatchQueue.main.async {
                 guard let self, self.externalProjectImportSession?.id == sessionID else { return }
-                self.externalProjectImportSession?.migrationProgress = progress
+                self.externalProjectImportSession?.progress = progress
             }
         }
         asyncQueue.async { [weak self] in
-            do {
-                let outcome = try manager.importExternalProject(
-                    plan, moveFolder: moveFolder, migrateMemory: migrateMemory,
-                    onProgress: onProgress)
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    if outcome.isComplete {
-                        self.externalProjectImportSession = nil
-                    } else if self.externalProjectImportSession?.id == sessionID {
-                        self.externalProjectImportSession?.executing = false
-                        self.externalProjectImportSession?.outcome = outcome
-                    }
-                    self.reload()
-                }
-            } catch {
-                DispatchQueue.main.async {
-                    guard let self, self.externalProjectImportSession?.id == sessionID else { return }
-                    // 移动/软链失败：源未动，窗内可再点「导入」重跑。
+            let outcome = manager.importExternalProjects(
+                plans, migrateMemory: migrateMemory, onProgress: onProgress)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if outcome.isComplete {
+                    self.externalProjectImportSession = nil
+                } else if self.externalProjectImportSession?.id == sessionID {
                     self.externalProjectImportSession?.executing = false
-                    self.externalProjectImportSession?.errorMessage = "\(error)"
+                    self.externalProjectImportSession?.outcome = outcome
                 }
+                self.reload()
             }
         }
     }
 
-    /// 转载失败后的幂等重试（导入已完成）。
+    /// 失败项的幂等重试（导入已尽力完成）。
     func retryExternalProjectImport() {
         guard let session = externalProjectImportSession,
               let outcome = session.outcome, !session.executing else { return }
         let sessionID = session.id
         externalProjectImportSession?.executing = true
         let manager = self.manager
-        let onProgress: @Sendable (AgentMigrationProgress) -> Void = { [weak self] progress in
+        let onProgress: @Sendable (ExternalImportProgress) -> Void = { [weak self] progress in
             DispatchQueue.main.async {
                 guard let self, self.externalProjectImportSession?.id == sessionID else { return }
-                self.externalProjectImportSession?.migrationProgress = progress
+                self.externalProjectImportSession?.progress = progress
             }
         }
         asyncQueue.async { [weak self] in
@@ -836,5 +814,15 @@ final class AppState: ObservableObject {
         panel.canCreateDirectories = true
         panel.message = message
         return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    /// 多选文件夹面板（外部项目导入用）。
+    func pickFolders(message: String) -> [URL]? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        panel.message = message
+        return panel.runModal() == .OK ? panel.urls : nil
     }
 }

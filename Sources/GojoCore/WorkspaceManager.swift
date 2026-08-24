@@ -19,7 +19,6 @@ public enum WorkspaceError: Error, Equatable {
     case codingSpaceNameCollision(String)
     case unsafeImportSource(String)
     case importSourceMissing(String)
-    case importMoveRequiresGit(String)
 }
 
 public final class WorkspaceManager {
@@ -39,7 +38,7 @@ public final class WorkspaceManager {
         self.symlink = symlink
         self.renamer = CodingSpaceRenamer(configStore: configStore)
         self.rootSwitcher = CodingSpaceRootSwitcher(configStore: configStore)
-        self.importer = ExternalProjectImporter(configStore: configStore, symlink: symlink)
+        self.importer = ExternalProjectImporter(configStore: configStore)
     }
 
     // MARK: - 公共空间
@@ -342,27 +341,27 @@ public final class WorkspaceManager {
 
     // MARK: - 外部项目导入
 
-    /// 导入 dry-run：校验来源、算目标位置与形态、统计待转载记忆。
-    public func planExternalProjectImport(of source: URL,
-                                          into space: URL) throws -> ExternalProjectImportPlan {
-        try importer.planImport(of: source, into: space)
+    /// 导入 dry-run：逐项校验来源、算根目录下的唯一目标名、统计待转载记忆。
+    public func planExternalProjectImports(of sources: [URL],
+                                           underRoot root: URL) throws -> [ExternalProjectImportPlan] {
+        try importer.planImports(of: sources, underRoot: root)
     }
 
-    /// 导入外部项目进编码空间：moveFolder 把文件夹搬进空间（仅 Git 项目，
-    /// 记忆可选一并转载）；否则以软链导入（不动物理位置，无需转载）。
+    /// 批量导入外部项目：每个文件夹整体搬进根目录成为新编码空间（移动 +
+    /// 写清单 + 登记），migrateMemory 时逐项转载旧路径下的 agent 记忆；
+    /// 单项失败不阻断其余，失败项见 outcome 可幂等重试。
     @discardableResult
-    public func importExternalProject(_ plan: ExternalProjectImportPlan,
-                                      moveFolder: Bool, migrateMemory: Bool,
-                                      onProgress: (@Sendable (AgentMigrationProgress) -> Void)? = nil)
-        throws -> ExternalProjectImportOutcome {
-        try importer.importProject(plan, moveFolder: moveFolder,
-                                   migrateMemory: migrateMemory, onProgress: onProgress)
+    public func importExternalProjects(_ plans: [ExternalProjectImportPlan],
+                                       migrateMemory: Bool,
+                                       onProgress: (@Sendable (ExternalImportProgress) -> Void)? = nil)
+        -> ExternalProjectImportOutcome {
+        importer.importProjects(plans, migrateMemory: migrateMemory, onProgress: onProgress)
     }
 
-    /// 转载失败后的幂等重试（移动/软链已完成）。
+    /// 失败项的幂等重试（补搬失败项目 + 已建成空间的记忆重转）。
     @discardableResult
     public func retryExternalProjectImport(_ outcome: ExternalProjectImportOutcome,
-                                           onProgress: (@Sendable (AgentMigrationProgress) -> Void)? = nil)
+                                           onProgress: (@Sendable (ExternalImportProgress) -> Void)? = nil)
         -> ExternalProjectImportOutcome {
         importer.retry(outcome, onProgress: onProgress)
     }
