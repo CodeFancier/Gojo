@@ -57,17 +57,23 @@ struct DomainTopBar: View {
     /// 传入则在标题旁显示重命名按钮（编码空间）。
     var onRename: (() -> Void)? = nil
 
+    @State private var hoveringBack = false
+
     var body: some View {
         HStack(spacing: 10) {
             Button {
                 withAnimation(reduceMotion ? nil : Motion.domain) { state.route = state.route.back() }
             } label: {
                 Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
+                    .frame(width: 28, height: 24)
+                    .background(Color.surface.opacity(hoveringBack ? 1 : 0), in: Capsule())
             }
             .buttonStyle(.borderless).keyboardShortcut("[", modifiers: .command)
+            .onHover { hoveringBack = $0 }
+            .animation(Motion.badge, value: hoveringBack)
 
             HStack(spacing: 6) {
-                Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                Text(title).font(.domainBarTitle).foregroundStyle(Color.textPrimary)
                 if let onRename {
                     Button(action: onRename) {
                         Image(systemName: "pencil")

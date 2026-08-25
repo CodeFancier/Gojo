@@ -28,7 +28,7 @@ struct PendingMemberCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(member.folderName)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                     .help(member.folderName)
                 Text(operationDescription)

@@ -32,6 +32,16 @@ struct ShelfCard: View {
             }
         }
         .frame(width: size.width, height: size.height)
+        // 焦点卡背后的领域环：以卡 frame 为中心，可溢出绘制；相邻卡绘制在
+        // 其上层，自然遮住环伸过去的边缘。
+        .background {
+            if focused, case .coding = item {
+                DomainRings(cardHeight: size.height,
+                            breathe: breathe,
+                            reduceMotion: reduceMotion)
+                    .transition(.opacity)
+            }
+        }
         .opacity(focused ? 1 : 0.42)
         .saturation(focused ? 1 : 0.5)
         .offset(y: (focused && breathe && !reduceMotion) ? -4 : 0)
@@ -44,21 +54,24 @@ struct ShelfCard: View {
 
     // MARK: 编码空间卡
 
+    /// 焦点卡：眉标 + 圆润大标题 + 等宽计数 + 成员胶囊墙；
+    /// 侧卡去图标只留名字（去饱和态下名字即身份）。
     private var spaceCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label {
-                Text(title)
-                    .font(.headline)
-                    .foregroundStyle(Color.textPrimary)
-                    .lineLimit(1)
-            } icon: {
-                Image(systemName: "shippingbox.fill")
-                    .foregroundStyle(Color.textSecondary)
-            }
+        VStack(alignment: .leading, spacing: 0) {
             if focused {
-                subtitle
+                eyebrow
+            }
+            Text(title)
+                .font(focused ? .domainHeroTitle : .domainSideTitle)
+                .foregroundStyle(Color.textPrimary)
+                .lineLimit(focused ? 2 : 1)
+                .padding(.top, focused ? 4 : 0)
+            if focused {
+                metaRow
+                    .padding(.top, 6)
                 if !dynamicTypeSize.isAccessibilitySize {
                     thumbnailWall
+                        .padding(.top, 12)
                 }
                 Spacer(minLength: 0)
             }
@@ -71,10 +84,24 @@ struct ShelfCard: View {
                 radius: focused ? 22 : 0, y: 8)
     }
 
-    private var subtitle: some View {
-        Text("\(members.count) 个项目")
-            .font(.subheadline)
+    /// 眉标：卡片身份小标签，字距拉开的弱化文字，取代旧的行内图标。
+    private var eyebrow: some View {
+        Text("编码空间")
+            .font(.caption.weight(.medium))
+            .tracking(1.8)
             .foregroundStyle(Color.textTertiary)
+    }
+
+    /// 计数行：等宽数字提亮一档，与说明文字拉开层级。
+    private var metaRow: some View {
+        HStack(spacing: 4) {
+            Text("\(members.count)")
+                .font(.system(.subheadline, design: .monospaced).weight(.semibold))
+                .foregroundStyle(Color.textSecondary)
+            Text("个项目")
+                .font(.subheadline)
+                .foregroundStyle(Color.textTertiary)
+        }
     }
 
     /// 成员缩略墙：图标 + 文件夹名小胶囊，超出收 +N。
@@ -141,6 +168,35 @@ struct ShelfCard: View {
         RoundedRectangle(cornerRadius: 16, style: .continuous)
             .strokeBorder(focused ? Color.lightBlue.opacity(0.45) : Color.cardStroke,
                           lineWidth: 1)
+    }
+}
+
+/// 焦点卡背后的「领域环」：两圈以卡为中心的低透明度同心细环，从 logo 的
+/// 聚合环推导，是首页的签名元素。透明度随卡的呼吸状态缓动明灭，
+/// reduceMotion 时固定低值不闪。整体可独立删除回退，无其他耦合。
+private struct DomainRings: View {
+    let cardHeight: CGFloat
+    let breathe: Bool
+    let reduceMotion: Bool
+
+    var body: some View {
+        ZStack {
+            ring(diameter: cardHeight + 30,
+                 opacity: glowing ? 0.28 : 0.20)
+            ring(diameter: cardHeight + 58,
+                 opacity: glowing ? 0.12 : 0.08)
+        }
+        .animation(reduceMotion ? nil : Motion.breathe, value: breathe)
+    }
+
+    /// 呼吸上半程环更亮；reduceMotion 或非呼吸态回落到静态低值。
+    private var glowing: Bool { breathe && !reduceMotion }
+
+    private func ring(diameter: CGFloat, opacity: Double) -> some View {
+        Circle()
+            .strokeBorder(Color.lightBlue, lineWidth: 1)
+            .opacity(opacity)
+            .frame(width: diameter, height: diameter)
     }
 }
 

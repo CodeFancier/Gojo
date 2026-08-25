@@ -59,6 +59,17 @@ extension Color {
     }
 }
 
+/// 字体三层规则：空间身份用圆润（呼应品牌字标的圆笔画）、项目数据用系统
+/// 默认、git 数据用等宽。身份层常量集中此处，其余层维持默认即可。
+extension Font {
+    /// 展示柜焦点卡大标题。
+    static let domainHeroTitle = Font.system(.title3, design: .rounded).weight(.semibold)
+    /// 领域顶栏标题。
+    static let domainBarTitle = Font.system(.body, design: .rounded).weight(.semibold)
+    /// 展示柜侧卡标题。
+    static let domainSideTitle = Font.system(.headline, design: .rounded)
+}
+
 /// 领域深色渐变背景。
 struct DomainBackground: View {
     var body: some View {
