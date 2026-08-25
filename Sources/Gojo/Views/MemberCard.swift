@@ -16,6 +16,9 @@ struct MemberCard: View {
 
     private var busy: Bool { state.isBusy(space: space, folder: member.folderName) }
 
+    /// 有未提交/未推送改动才亮点（amber），干净时不显示——「要不要同步」一眼可见。
+    private var showsChangeDot: Bool { isGit && member.hasLocalChanges }
+
     private var isGit: Bool {
         switch member.form {
         case .standalone, .publicGit: return true
@@ -28,15 +31,24 @@ struct MemberCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
                 icon
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(member.folderName)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Color.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                         .help(member.folderName)
-                    if let b = member.branch {
-                        Text(b).font(.system(size: 10.5, design: .monospaced))
-                            .foregroundStyle(Color.textTertiary).lineLimit(1)
+                    if member.branch != nil || showsChangeDot {
+                        HStack(spacing: 4) {
+                            if let b = member.branch {
+                                Text(b).font(.system(size: 10.5, design: .monospaced))
+                                    .foregroundStyle(Color.textTertiary).lineLimit(1)
+                            }
+                            if showsChangeDot {
+                                Circle().fill(Color.warmAmber).frame(width: 5, height: 5)
+                                    .help("有未提交或未推送的改动")
+                                    .accessibilityLabel("有未提交或未推送的改动")
+                            }
+                        }
                     }
                 }
                 Spacer(minLength: 0)
@@ -44,7 +56,7 @@ struct MemberCard: View {
                 AgentMemoryButtons(projectURL: space.appendingPathComponent(member.folderName),
                                    displayName: member.folderName, compact: true)
             }
-            .padding(12)
+            .padding(10)
 
             if hovering && !busy {
                 actionBar

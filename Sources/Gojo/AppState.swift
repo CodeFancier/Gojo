@@ -43,6 +43,49 @@ final class AppState: ObservableObject {
             m[space.path] = (try? manager.scanMembers(in: space)) ?? []
         }
         membersByPath = m
+        // reload 重建后成员的本地改动标记被清零，补齐当前领域（启动时在
+        // 展示柜，不触发，避免全量空间的 git 子进程拖慢启动）。
+        if case .codingSpace(let space) = route {
+            refreshMemberStatus(in: space)
+        }
+    }
+
+    /// 正在补状态的空间（防重入：reload 与进入领域可能接连触发）。
+    private var memberStatusRefreshing = Set<String>()
+
+    /// 后台补齐某空间成员的「有本地改动」（未提交或未推送）。软链接成员
+    /// 不提供 git 操作，不查。走 asyncQueue 与写操作串行，避免并发 git。
+    func refreshMemberStatus(in space: URL) {
+        let key = space.path
+        guard !memberStatusRefreshing.contains(key) else { return }
+        memberStatusRefreshing.insert(key)
+        let snapshot = membersByPath[key] ?? []
+        let manager = self.manager
+        asyncQueue.async { [weak self] in
+            var fresh: [String: Bool] = [:]
+            for member in snapshot {
+                switch member.form {
+                case .standalone, .publicGit:
+                    fresh[member.folderName] =
+                        (try? manager.memberHasLocalChanges(folderName: member.folderName,
+                                                            in: space)) ?? false
+                case .publicSymlink, .externalSymlink:
+                    break
+                }
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.memberStatusRefreshing.remove(key)
+                // 只更新仍存在的成员，不整体覆盖，避免抹掉并发加入的新成员。
+                guard var current = self.membersByPath[key] else { return }
+                for i in current.indices {
+                    if let flag = fresh[current[i].folderName] {
+                        current[i].hasLocalChanges = flag
+                    }
+                }
+                self.membersByPath[key] = current
+            }
+        }
     }
 
     /// 瞬时操作：同步执行后立即 reload。
@@ -732,6 +775,16 @@ final class AppState: ObservableObject {
     func openInFinder() {
         guard let url = selectedFolderURL else { return }
         run { try launcher.launch(.finder, path: url) }
+    }
+
+    // MARK: 指定空间快捷打开（首页焦点卡）
+
+    func openInTerminal(space: URL) {
+        run { try launcher.launch(.terminal(terminalPreference), path: space) }
+    }
+
+    func openInFinder(space: URL) {
+        run { try launcher.launch(.finder, path: space) }
     }
 
     // MARK: 助手记忆 / 历史会话

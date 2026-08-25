@@ -13,6 +13,9 @@ public struct ScannedMember: Identifiable, Hashable {
     /// git 仓库实时分支；读不到为 nil
     public var branch: String?
     public var form: MemberForm
+    /// 有未提交或未推送改动（仅 git 形态成员；扫描时不查——每成员 2–3 条
+    /// git 子进程会拖慢启动，由 UI 层进入领域后异步补齐，默认 false）。
+    public var hasLocalChanges: Bool = false
 
     public var id: String { folderName }
 

@@ -10,7 +10,7 @@ struct CodingSpaceDomain: View {
     @Binding var draggingProjectId: UUID?
 
     private let columns = [
-        GridItem(.adaptive(minimum: 220, maximum: 280), spacing: 12, alignment: .top)
+        GridItem(.adaptive(minimum: 185, maximum: 250), spacing: 10, alignment: .top)
     ]
 
     var body: some View {
@@ -26,7 +26,7 @@ struct CodingSpaceDomain: View {
                         .font(.system(size: 12)).foregroundStyle(Color.textMuted)
                         .frame(maxWidth: .infinity).padding(.top, 60)
                 } else {
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
                         ForEach(members) { member in
                             MemberCard(space: space, member: member)
                                 .transition(.opacity)
@@ -36,7 +36,7 @@ struct CodingSpaceDomain: View {
                                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
                         }
                     }
-                    .padding(16)
+                    .padding(14)
                     .animation(reduceMotion ? nil : Motion.dropZone, value: pendingMembers)
                 }
             }
@@ -44,6 +44,8 @@ struct CodingSpaceDomain: View {
 
         }
         .background(DomainBackground())
+        // 进入领域即补齐成员的 git 改动状态（扫描时不算，见 ScannedMember 注释）。
+        .task { state.refreshMemberStatus(in: space) }
     }
 }
 
