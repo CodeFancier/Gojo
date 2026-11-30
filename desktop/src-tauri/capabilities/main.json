@@ -1,1 +1,1 @@
-{"identifier":"main","windows":["main"],"permissions":[]}
+{"identifier":"main","windows":["main"],"permissions":["dialog:allow-open"]}

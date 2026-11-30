@@ -210,7 +210,7 @@ end run"#;
         super::reap(
             Command::new("cmd.exe")
                 .args(["/D", "/K", tool, flag, &id])
-                .current_dir(cwd)
+                .current_dir(dunce::simplified(cwd))
                 .creation_flags(0x10)
                 .spawn()?,
         );

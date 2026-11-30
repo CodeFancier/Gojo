@@ -1,0 +1,6 @@
+{
+  "productName": "Gojo Desktop",
+  "bundle": {
+    "macOS": { "signingIdentity": "-" }
+  }
+}

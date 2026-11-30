@@ -2,42 +2,56 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# 全尺寸主图；16/32/64px 使用光学优化的小尺寸源以获得更清晰的剪影
-SVG_FULL="BrandAssets/sources/logo/gojo-logo.svg"
-SVG_SMALL="BrandAssets/sources/logo/gojo-logo-small.svg"
-OUT="Sources/Gojo/Resources/Gojo.icns"
-ICONSET="$(mktemp -d)/Gojo.iconset"
+master="BrandAssets/sources/logo/gojo-brushed-silver.png"
+platform="BrandAssets/platform/macos"
+colors="BrandAssets/exports/logo/color"
+web="BrandAssets/exports/web"
+desktop="desktop/src-tauri/icons"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+iconset="$tmp/Gojo.iconset"
+mkdir -p "$iconset"
 
-command -v rsvg-convert >/dev/null 2>&1 || { echo "需要 rsvg-convert（brew install librsvg）"; exit 1; }
-command -v iconutil >/dev/null 2>&1 || { echo "需要 iconutil"; exit 1; }
-
-mkdir -p "$ICONSET"
-
-render() { # render <size> <svg>
-  rsvg-convert -w "$1" -h "$1" "$2" -o "$ICONSET/tmp_$1.png"
-}
-
-# 小尺寸：光学优化源
-for size in 16 32 64; do
-  render "$size" "$SVG_SMALL"
-done
-# 大尺寸：完整主图
-for size in 128 256 512 1024; do
-  render "$size" "$SVG_FULL"
+# 用同一张定稿生成各平台尺寸，保留原图中的拉丝纹理与透明边缘。
+for size in 16 32 48 64 128 180 192 256 512 1024; do
+  sips --resampleWidth "$size" "$master" --out "$tmp/$size.png" >/dev/null
 done
 
-cp "$ICONSET/tmp_16.png"   "$ICONSET/icon_16x16.png"
-cp "$ICONSET/tmp_32.png"   "$ICONSET/icon_16x16@2x.png"
-cp "$ICONSET/tmp_32.png"   "$ICONSET/icon_32x32.png"
-cp "$ICONSET/tmp_64.png"   "$ICONSET/icon_32x32@2x.png"
-cp "$ICONSET/tmp_128.png"  "$ICONSET/icon_128x128.png"
-cp "$ICONSET/tmp_256.png"  "$ICONSET/icon_128x128@2x.png"
-cp "$ICONSET/tmp_256.png"  "$ICONSET/icon_256x256.png"
-cp "$ICONSET/tmp_512.png"  "$ICONSET/icon_256x256@2x.png"
-cp "$ICONSET/tmp_512.png"  "$ICONSET/icon_512x512.png"
-cp "$ICONSET/tmp_1024.png" "$ICONSET/icon_512x512@2x.png"
-rm -f "$ICONSET"/tmp_*.png
+for points in 16 32 128 256 512; do
+  cp "$tmp/$points.png" "$iconset/icon_${points}x${points}.png"
+  cp "$tmp/$((points * 2)).png" "$iconset/icon_${points}x${points}@2x.png"
+done
+iconutil -c icns "$iconset" -o "$tmp/Gojo.icns"
 
-iconutil -c icns "$ICONSET" -o "$OUT"
-rm -rf "$ICONSET"
-echo "已生成 $OUT"
+# ICO supports a PNG for each size. A zero dimension in its directory means 256.
+python3 - "$tmp" <<'PY'
+from pathlib import Path
+import struct
+import sys
+
+folder = Path(sys.argv[1])
+sizes = (16, 32, 48, 64, 256)
+images = [(folder / f"{s}.png").read_bytes() for s in sizes]
+directory = bytearray(struct.pack("<HHH", 0, 1, len(sizes)))
+offset = 6 + 16 * len(sizes)
+for size, image in zip(sizes, images):
+    dimension = size % 256
+    directory.extend(struct.pack("<BBBBHHII", dimension, dimension, 0, 0, 1, 32, len(image), offset))
+    offset += len(image)
+(folder / "Gojo.ico").write_bytes(directory + b"".join(images))
+PY
+
+mkdir -p "$platform/Gojo.iconset" "$colors" "$web" "$desktop"
+cp "$iconset"/*.png "$platform/Gojo.iconset/"
+cp "$tmp/Gojo.icns" "$platform/Gojo.icns"
+cp "$tmp/Gojo.icns" Sources/Gojo/Resources/Gojo.icns
+cp "$tmp/Gojo.ico" "$desktop/icon.ico"
+cp "$tmp/128.png" "$desktop/icon.png"
+for size in 16 32 64 128 256 512 1024; do
+  cp "$tmp/$size.png" "$colors/gojo-logo-$size.png"
+done
+cp "$tmp/Gojo.ico" "$web/favicon.ico"
+cp "$tmp/180.png" "$web/apple-touch-icon.png"
+cp "$tmp/192.png" "$web/icon-192.png"
+cp "$tmp/512.png" "$web/icon-512.png"
+echo "Gojo 拉丝银图标已生成。"

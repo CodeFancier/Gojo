@@ -1,35 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
-  <title id="title">Gojo small-size logo</title>
-  <desc id="desc">An optically adjusted Gojo logo for 16 to 64 pixel rendering.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Gojo compact silver icon">
+  <title>Gojo compact silver icon</title>
   <defs>
-    <linearGradient id="surface" x1="140" y1="70" x2="880" y2="960" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#252B35"/>
-      <stop offset=".48" stop-color="#111827"/>
-      <stop offset="1" stop-color="#05080D"/>
-    </linearGradient>
-    <linearGradient id="portal" x1="300" y1="210" x2="735" y2="805" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset=".68" stop-color="#F8FAFC"/>
-      <stop offset="1" stop-color="#DCEAFF"/>
-    </linearGradient>
-    <radialGradient id="core" cx="35%" cy="25%" r="80%">
-      <stop offset="0" stop-color="#A9D8FF"/>
-      <stop offset=".32" stop-color="#60A5FA"/>
-      <stop offset=".72" stop-color="#3B82F6"/>
-      <stop offset="1" stop-color="#1261C9"/>
-    </radialGradient>
-    <filter id="edgeGlow" x="-35%" y="-35%" width="170%" height="190%">
-      <feDropShadow dx="0" dy="11" stdDeviation="10" flood-color="#3B82F6" flood-opacity=".72"/>
-    </filter>
-    <filter id="coreGlow" x="-120%" y="-120%" width="340%" height="340%">
-      <feGaussianBlur stdDeviation="22"/>
-    </filter>
+    <linearGradient id="silver" x2=".9" y2=".6"><stop stop-color="#F2F3F6"/><stop offset=".55" stop-color="#A1A9B7"/><stop offset="1" stop-color="#CFD5E1"/></linearGradient>
   </defs>
-  <rect x="32" y="32" width="960" height="960" rx="218" fill="url(#surface)"/>
-  <rect x="35" y="35" width="954" height="954" rx="215" fill="none" stroke="#F8FAFC" stroke-opacity=".16" stroke-width="6"/>
-  <path d="M738 331 A304 304 0 1 0 760 678 L760 564 L608 564"
-        fill="none" stroke="url(#portal)" stroke-width="94"
-        stroke-linecap="round" stroke-linejoin="round" filter="url(#edgeGlow)"/>
-  <circle cx="512" cy="512" r="92" fill="#3B82F6" opacity=".48" filter="url(#coreGlow)"/>
-  <circle cx="512" cy="512" r="64" fill="url(#core)" stroke="#BFDBFE" stroke-width="5"/>
+  <rect x="32" y="32" width="960" height="960" rx="218" fill="#101A2B"/>
+  <path d="M738 331 A304 304 0 1 0 760 678 L760 564 H608" fill="none" stroke="url(#silver)" stroke-width="91" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="512" cy="512" r="62" fill="#289AFF"/>
 </svg>

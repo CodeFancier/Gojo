@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="383" viewBox="0 0 1000 383" role="img" aria-label="Gojo lettering">
+  <title>Gojo lettering</title>
+  <g transform="translate(-550 -66)">
+    <g fill="none" stroke="#F8FAFC" stroke-width="42" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M824 161 A128 128 0 1 0 831 344 L831 276 L752 276"/>
+      <circle cx="1016" cy="286" r="88"/>
+      <path d="M1178 198 L1178 350 C1178 397 1152 421 1110 421"/>
+      <circle cx="1390" cy="286" r="88"/>
+    </g>
+    <circle cx="1178" cy="116" r="22" fill="#3B82F6"/>
+  </g>
+</svg>

@@ -47,21 +47,20 @@ fn make_repo(root: &Path, name: &str) -> PathBuf {
 #[test]
 fn two_repositories_can_share_a_space_without_sharing_clone_changes() {
     let tmp = tempdir().unwrap();
-    let api = make_repo(tmp.path(), "backend");
+    let api = make_repo(tmp.path(), "backend 后端");
     let ui = make_repo(tmp.path(), "frontend");
     let data = tmp.path().join("data");
     let mut db = Library::open(&data).unwrap();
     db.register_project(&api).unwrap();
     db.register_project(&ui).unwrap();
-    db.create_space(tmp.path(), "Issue 42").unwrap();
-    let space = tmp.path().join("Issue 42").canonicalize().unwrap();
+    let space = db.create_space(tmp.path(), "需求 42").unwrap();
     db.attach(&space, &ui, true).unwrap();
     db.attach(&space, &api, false).unwrap();
     assert!(db.attach(&space, &api, true).is_err());
     let members = db.members(&space).unwrap();
     assert_eq!(members.len(), 2);
     assert!(!members[0].shared && members[1].shared);
-    let clone = db.member(&space, "backend").unwrap();
+    let clone = db.member(&space, "backend 后端").unwrap();
     git(&clone, &["branch", "feature"]);
     library::switch(&clone, "feature").unwrap();
     assert_eq!(library::status(&clone).unwrap().branch, "feature");

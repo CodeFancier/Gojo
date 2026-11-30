@@ -1,10 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
-  <title id="title">Gojo monochrome logo</title>
-  <desc id="desc">A one-color G portal and core on a dark rounded app tile.</desc>
-  <rect x="32" y="32" width="960" height="960" rx="218" fill="#111827"/>
-  <rect x="35" y="35" width="954" height="954" rx="215" fill="none" stroke="#374151" stroke-width="4"/>
-  <path d="M738 331 A304 304 0 1 0 760 678 L760 564 L608 564"
-        fill="none" stroke="#F8FAFC" stroke-width="84"
-        stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="512" cy="512" r="58" fill="#F8FAFC"/>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Gojo monochrome tile">
+  <title>Gojo monochrome tile</title>
+  <rect x="32" y="32" width="960" height="960" rx="218" fill="#181818"/>
+  <g fill="none" stroke="#F5F5F5" stroke-width="84" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M738 331 A304 304 0 1 0 760 678 L760 564 H608"/>
+  </g>
+  <circle cx="512" cy="512" r="58" fill="#F5F5F5"/>
 </svg>

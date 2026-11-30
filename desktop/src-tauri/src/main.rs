@@ -28,6 +28,7 @@ fn open_terminal(app: AppHandle, id: String) -> Result<(), String> {
 }
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             workbench::workbench,
             workspaces,

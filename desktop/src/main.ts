@@ -1,4 +1,27 @@
+/// <reference types="vite/client" />
+import wordmark from "../../BrandAssets/exports/wordmark/gojo-wordmark.png?url";
+import {
+  ArrowDownToLine,
+  ArrowLeft,
+  ArrowUpRight,
+  ChevronRight,
+  FolderGit2,
+  FolderInput,
+  GitBranch,
+  Globe,
+  History as HistoryIcon,
+  Link2,
+  Link2Off,
+  Plus,
+  RefreshCw,
+  SquareTerminal,
+  Unplug,
+  type IconNode,
+} from "lucide";
+import { basename, icon, node } from "./ui";
+import { mountShelf } from "./shelf";
 import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
 
 interface Catalog {
   projects: string[];
@@ -33,21 +56,32 @@ const api = <T>(action: Action) => invoke<T>("workbench", { action });
 const field = <T extends HTMLElement>(id: string) =>
   document.getElementById(id) as T;
 const content = field("content"),
-  nav = field("spaces"),
   status = field("status");
 const dialog = document.querySelector("dialog")!;
-const basename = (path: string) =>
-  path.split(/[\\/]/).filter(Boolean).pop() || path;
-let catalog: Catalog = { projects: [], spaces: [] },
-  selected = "",
+let catalog: Catalog = { projects: [], spaces: [] };
+let route: "shelf" | "pool" | "space" = "shelf";
+let selected = "",
+  focusedSpace: string | undefined,
   busy = false;
-function node<K extends keyof HTMLElementTagNameMap>(tag: K, text = "") {
-  const el = document.createElement(tag);
-  el.textContent = text;
-  return el;
-}
+let renderedRoute: string | undefined;
+field<HTMLImageElement>("wordmark").src = wordmark;
+
+const actionIcons: Record<string, IconNode> = {
+  登记本地仓库: FolderGit2,
+  克隆远端仓库: ArrowDownToLine,
+  加入公共项目: Plus,
+  切换分支: GitBranch,
+  同步: RefreshCw,
+  解除链接: Link2Off,
+  取消登记: Unplug,
+  打开终端: SquareTerminal,
+  会话与记忆: HistoryIcon,
+  继续会话: ArrowUpRight,
+};
 async function run(task: () => Promise<void>) {
   if (busy) return;
+  const previousRoute = renderedRoute;
+  const trigger = document.activeElement;
   busy = true;
   field("shell").inert = true;
   status.textContent = "";
@@ -58,10 +92,20 @@ async function run(task: () => Promise<void>) {
   } finally {
     busy = false;
     field("shell").inert = false;
+    if (previousRoute !== renderedRoute) {
+      content.querySelector("h1")?.focus({ preventScroll: true });
+    } else if (
+      trigger instanceof HTMLElement &&
+      trigger.isConnected &&
+      document.activeElement === document.body
+    ) {
+      trigger.focus({ preventScroll: true });
+    }
   }
 }
 function button(label: string, task: () => Promise<void>) {
   const b = node("button", label);
+  if (actionIcons[label]) b.prepend(icon(actionIcons[label]));
   b.onclick = () => void run(task);
   return b;
 }
@@ -70,6 +114,7 @@ function bind(id: string, task: () => Promise<void>) {
 }
 function heading(title: string, sub: string) {
   const h = node("h1", title);
+  h.tabIndex = -1;
   const p = node("p", sub);
   p.className = "path";
   content.replaceChildren(h, p);
@@ -78,6 +123,7 @@ interface Prompt {
   label: string;
   options?: [string, string][];
   hint?: string;
+  picker?: "folder" | "index";
 }
 async function ask(
   title: string,
@@ -85,9 +131,17 @@ async function ask(
   submit: string,
 ): Promise<string[] | null> {
   dialog.querySelector("h2")!.textContent = title;
-  const controls = fields.map((f) => {
+  const controls = fields.map((f, index) => {
+    const group = node("div");
+    group.className = "form-field";
     const label = node("label", f.label);
     const input = f.options ? node("select") : node("input");
+    input.id = `editor-field-${index}`;
+    label.htmlFor = input.id;
+    const row = node("div");
+    row.className = "field-row";
+    row.append(input);
+    group.append(label, row);
     if (input instanceof HTMLSelectElement) {
       for (const [value, text] of f.options ?? [])
         input.add(new Option(text, value));
@@ -97,10 +151,36 @@ async function ask(
       input.spellcheck = false;
     }
     input.required = true;
-    label.append(input);
-    return { label, input };
+    if (f.picker) {
+      const folder = f.picker === "folder";
+      const browse = node("button", folder ? "选择文件夹…" : "选择文件…");
+      browse.type = "button";
+      const error = node("small");
+      error.setAttribute("role", "alert");
+      browse.onclick = async () => {
+        browse.disabled = true;
+        error.textContent = "";
+        try {
+          const path = await open({
+            title: f.label,
+            directory: folder,
+            filters: folder
+              ? undefined
+              : [{ name: "Gojo 索引", extensions: ["json"] }],
+          });
+          if (path !== null) input.value = path;
+        } catch (e) {
+          error.textContent = `选择失败，可手动输入路径。${String(e)}`;
+        } finally {
+          browse.disabled = false;
+        }
+      };
+      row.append(browse);
+      group.append(error);
+    }
+    return { group, input };
   });
-  field("fields").replaceChildren(...controls.map((c) => c.label));
+  field("fields").replaceChildren(...controls.map((c) => c.group));
   field("submit").textContent = submit;
   field<HTMLFormElement>("editor").onsubmit = (e) => {
     e.preventDefault();
@@ -119,43 +199,75 @@ async function ask(
 }
 async function refresh() {
   catalog = await api<Catalog>({ type: "catalog" });
-  if (!catalog.spaces.includes(selected)) selected = "";
-  nav.replaceChildren(
-    ...catalog.spaces.map((path) => {
-      const b = button(basename(path), async () => {
-        selected = path;
-        await refresh();
-      });
-      b.title = path;
-      b.setAttribute("aria-current", String(path === selected));
-      return b;
-    }),
-  );
-  field("pool").setAttribute("aria-current", String(!selected));
-  if (selected) await spaceView(selected);
-  else await poolView();
+  if (route === "space" && !catalog.spaces.includes(selected)) route = "shelf";
+  const key = route === "space" ? selected : route;
+  const changed = key !== renderedRoute;
+  renderedRoute = key;
+  field("shell").dataset.route = route;
+  field("tray").hidden = route === "pool";
+  field("breadcrumb").textContent =
+    route === "shelf"
+      ? "工作台"
+      : route === "pool"
+        ? "公共空间"
+        : basename(selected);
+  field("project-count").textContent = catalog.projects.length + " 个公共项目";
+  if (route === "shelf") {
+    mountShelf(content, {
+      spaces: catalog.spaces,
+      focused: focusedSpace,
+      onFocus: (path) => {
+        focusedSpace = path;
+      },
+      members: (space) => api<Member[]>({ type: "members", space }),
+      onOpen: (path) =>
+        void run(async () => {
+          if (!path) return createSpace();
+          selected = path;
+          route = "space";
+          await refresh();
+        }),
+    });
+  } else if (route === "pool") await poolView();
+  else await spaceView(selected);
+  if (changed) content.scrollTop = 0;
+  if (changed && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const scale = route === "shelf" ? 1.025 : 0.96;
+    content.animate(
+      [
+        { opacity: 0, transform: "scale(" + scale + ")" },
+        { opacity: 1, transform: "scale(1)" },
+      ],
+      { duration: 420, easing: "cubic-bezier(.2,.78,.18,1)" },
+    );
+  }
 }
-async function poolView() {
-  heading("公共项目", "登记常用的本地 Git 仓库，按任务加入编码空间。");
-  content.append(
-    button("登记本地仓库", async () => {
-      const a = await ask(
-        "登记公共项目",
-        [{ label: "Git 仓库绝对路径" }],
-        "登记",
-      );
-      if (!a) return;
-      await api({ type: "register_project", path: a[0] });
-      await refresh();
-    }),
+
+async function registerProject() {
+  const a = await ask(
+    "登记公共项目",
+    [{ label: "Git 仓库目录", picker: "folder" }],
+    "登记",
   );
-  content.append(
+  if (!a) return;
+  await api({ type: "register_project", path: a[0] });
+  route = "pool";
+  await refresh();
+}
+
+async function poolView() {
+  heading("公共空间", "登记常用的本地 Git 仓库，按任务加入编码空间。");
+  const actions = node("div");
+  actions.className = "actions page-actions";
+  actions.append(button("登记本地仓库", registerProject));
+  content.append(actions);
+  actions.append(
     button("克隆远端仓库", async () => {
       const a = await ask(
         "克隆到公共项目",
         [
           { label: "HTTPS 仓库地址" },
-          { label: "本地父目录绝对路径" },
+          { label: "克隆到哪个目录", picker: "folder" },
           { label: "本地文件夹名" },
         ],
         "克隆",
@@ -171,10 +283,23 @@ async function poolView() {
       }
     }),
   );
+  const projects = node("div");
+  projects.className = "project-grid";
+  content.append(projects);
+  if (!catalog.projects.length) {
+    const empty = node("p", "暂无公共项目");
+    empty.className = "empty-message";
+    empty.prepend(icon(FolderGit2));
+    projects.append(empty);
+  }
   for (const path of catalog.projects) {
     const card = node("article");
-    card.append(node("h3", basename(path)), node("small", path));
-    content.append(card);
+    card.append(
+      icon(FolderGit2),
+      node("h3", basename(path)),
+      node("small", path),
+    );
+    projects.append(card);
   }
   const legacy = await invoke<Legacy[]>("workspaces");
   if (legacy.length) content.append(node("h2", "早期单仓库工作区"));
@@ -196,7 +321,7 @@ async function poolView() {
 async function spaceView(space: string) {
   heading(basename(space), space);
   const actions = node("div");
-  actions.className = "actions";
+  actions.className = "actions page-actions";
   content.append(actions);
   actions.append(
     button("加入公共项目", async () => {
@@ -229,11 +354,20 @@ async function spaceView(space: string) {
       if (!(await ask("取消登记并保留全部文件？", [], "取消登记"))) return;
       await api({ type: "forget_space", path: space });
       selected = "";
+      route = "shelf";
       await refresh();
     }),
   );
   const members = await api<Member[]>({ type: "members", space });
-  if (!members.length) content.append(node("p", "当前空间还没有成员仓库。"));
+  const grid = node("div");
+  grid.className = "member-grid";
+  content.append(grid);
+  if (!members.length) {
+    const empty = node("p", "当前空间还没有成员仓库。");
+    empty.className = "empty-message";
+    empty.prepend(icon(FolderGit2));
+    grid.append(empty);
+  }
   for (const m of members) {
     const card = node("article");
     const summary = node("small");
@@ -241,15 +375,22 @@ async function spaceView(space: string) {
       api<T>({ type: "member", space, name: m.name, operation });
     const controls = node("div");
     controls.className = "actions";
-    card.append(node("h3", m.name), summary, controls);
-    content.append(card);
+    const name = node("h3", m.name);
+    name.prepend(icon(m.shared ? Link2 : FolderGit2));
+    card.append(name, summary, controls);
+    grid.append(card);
     try {
       const git = await op<State>({ type: "status" });
-      summary.textContent = [
-        m.shared ? "共享链接" : "独立仓库",
-        git.branch,
-        git.dirty ? "有本地改动" : "工作树干净",
-      ].join(" · ");
+      const branch = node("code", git.branch);
+      branch.prepend(icon(GitBranch));
+      const state = node("span", git.dirty ? "有本地改动" : "工作树干净");
+      state.className = git.dirty ? "git-state dirty" : "git-state";
+      summary.className = "git-summary";
+      summary.append(
+        node("span", m.shared ? "共享链接" : "独立仓库"),
+        branch,
+        state,
+      );
       controls.append(
         button("切换分支", async () => {
           if (!git.branches.length) throw new Error("当前仓库还没有本地分支。");
@@ -308,14 +449,23 @@ async function spaceView(space: string) {
     );
   }
 }
-bind("pool", async () => {
-  selected = "";
+bind("home", async () => {
+  route = "shelf";
   await refresh();
 });
-bind("create", async () => {
+bind("back", async () => {
+  route = "shelf";
+  await refresh();
+});
+bind("quick-register", registerProject);
+bind("pool", async () => {
+  route = "pool";
+  await refresh();
+});
+async function createSpace() {
   const a = await ask(
     "创建编码空间",
-    [{ label: "父目录绝对路径" }, { label: "空间名称" }],
+    [{ label: "在哪个目录下创建", picker: "folder" }, { label: "空间名称" }],
     "创建",
   );
   if (a) {
@@ -324,17 +474,21 @@ bind("create", async () => {
       parent: a[0],
       name: a[1],
     });
+    focusedSpace = selected;
+    route = "space";
     await refresh();
   }
-});
+}
 bind("register", async () => {
   const a = await ask(
     "登记已有编码空间",
-    [{ label: "包含成员仓库的目录绝对路径" }],
+    [{ label: "包含成员仓库的目录", picker: "folder" }],
     "登记",
   );
   if (a) {
     await api({ type: "register_space", path: a[0] });
+    focusedSpace = a[0];
+    route = "shelf";
     await refresh();
   }
 });
@@ -343,7 +497,8 @@ bind("import", async () => {
     "导入 Swift 版空间与公共项目",
     [
       {
-        label: "Gojo index.json 绝对路径",
+        label: "Gojo 索引文件（index.json）",
+        picker: "index",
         hint: "…/Library/Application Support/Gojo/index.json",
       },
     ],
@@ -356,5 +511,33 @@ bind("import", async () => {
       ? "已导入可用目录，以下路径不可用：" + missing.join("、")
       : "导入完成";
   }
+});
+field("register").prepend(icon(FolderInput));
+field("import").prepend(icon(ArrowDownToLine));
+field("back").prepend(icon(ArrowLeft));
+field("quick-register").prepend(icon(Plus));
+field("pool").querySelector(".tray-icon")!.append(icon(Globe));
+field("pool").querySelector(".tray-arrow")!.append(icon(ChevronRight));
+document.addEventListener("keydown", (event) => {
+  if (
+    route !== "shelf" ||
+    busy ||
+    dialog.open ||
+    event.altKey ||
+    event.metaKey ||
+    event.ctrlKey
+  )
+    return;
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  const step = event.key === "ArrowLeft" ? "-1" : "1";
+  const b = content.querySelector<HTMLButtonElement>(
+    '[data-step="' + step + '"]',
+  );
+  if (!b || b.disabled) return;
+  event.preventDefault();
+  b.click();
+  content
+    .querySelector<HTMLButtonElement>('[data-slot="center"]')
+    ?.focus({ preventScroll: true });
 });
 void run(refresh);

@@ -3,36 +3,49 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
     <title>Gojo · 编码空间</title>
+    <link rel="icon" type="image/png" href="/src-tauri/icons/icon.png" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <div id="shell">
-      <aside>
-        <header><b>Gojo</b><small>本地工作台</small></header>
-        <button id="pool">公共项目</button>
-        <div class="section-title">
-          <h2>编码空间</h2>
-          <button id="create" aria-label="创建编码空间">＋</button>
+    <div id="shell" data-route="shelf">
+      <header class="topbar">
+        <button
+          id="home"
+          class="brand"
+          aria-label="返回工作台"
+          title="返回工作台"
+        >
+          <img id="wordmark" alt="Gojo" />
+        </button>
+        <button id="back" aria-label="返回编码空间">工作台</button>
+        <span id="breadcrumb">工作台</span>
+        <div class="toolbar">
+          <button id="register">登记已有空间</button>
+          <button id="import">导入 Swift 索引</button>
         </div>
-        <nav id="spaces" aria-label="编码空间"></nav>
-        <footer>
-          <button id="register">登记已有空间</button
-          ><button id="import">导入 Swift 索引</button>
-        </footer>
-      </aside>
-      <main>
-        <div id="content"></div>
-        <p role="status" id="status"></p>
-      </main>
+      </header>
+      <main id="content"></main>
+      <p role="status" id="status"></p>
+      <footer id="tray">
+        <button id="pool" class="tray-link" aria-label="打开公共空间">
+          <span class="tray-icon" aria-hidden="true"></span>
+          <span
+            ><strong>公共空间</strong><small id="project-count"></small
+          ></span>
+          <span class="tray-arrow" aria-hidden="true"></span>
+        </button>
+        <button id="quick-register">登记本地仓库</button>
+      </footer>
     </div>
-    <dialog>
+    <dialog aria-labelledby="dialog-title">
       <form id="editor">
-        <h2></h2>
+        <h2 id="dialog-title"></h2>
         <div id="fields"></div>
-        <div class="actions">
-          <button type="button" id="cancel">取消</button
-          ><button class="primary" id="submit">保存</button>
+        <div class="actions dialog-actions">
+          <button type="button" id="cancel">取消</button>
+          <button class="primary" id="submit">保存</button>
         </div>
       </form>
     </dialog>

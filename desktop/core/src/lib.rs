@@ -161,7 +161,7 @@ pub fn terminal_at(cwd: &Path) -> io::Result<()> {
     }
     #[cfg(windows)]
     {
-        reap(cmd.current_dir(cwd).spawn()?);
+        reap(cmd.current_dir(dunce::simplified(cwd)).spawn()?);
         Ok(())
     }
 }

@@ -1,9 +1,9 @@
 name: Rust desktop
 on:
   push:
-    paths: ['desktop/**', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'BrandAssets/exports/wordmark/gojo-wordmark.png', '.github/workflows/desktop.yml']
   pull_request:
-    paths: ['desktop/**', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'BrandAssets/exports/wordmark/gojo-wordmark.png', '.github/workflows/desktop.yml']
   workflow_dispatch:
 
 permissions:
@@ -55,9 +55,12 @@ jobs:
       - run: npm run tauri build -- --debug --bundles ${{ matrix.bundle }}
         env:
           CARGO_PROFILE_DEV_DEBUG: 0
+      - name: Test Windows installation
+        if: runner.os == 'Windows'
+        run: ./scripts/test-windows-install.ps1 -BundleDir target/debug/bundle/nsis
       - name: Archive macOS app with executable permissions
         if: runner.os == 'macOS'
-        run: ditto -c -k --keepParent target/debug/bundle/macos/Gojo.app Gojo-macOS.zip
+        run: ditto -c -k --keepParent "target/debug/bundle/macos/Gojo Desktop.app" Gojo-macOS.zip
       - uses: actions/upload-artifact@v4
         with:
           name: Gojo-${{ runner.os }}-${{ runner.arch }}
