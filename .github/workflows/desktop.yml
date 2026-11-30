@@ -37,7 +37,21 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
       - run: npm ci
-      - run: cargo test --locked -p gojo-workspaces
+      - name: Test Rust workspaces
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! cargo test --locked -p gojo-workspaces 2>&1 | tee core-test.log; then
+            python - <<'PYTEST'
+          import pathlib
+          lines = pathlib.Path("core-test.log").read_text(errors="replace").splitlines()
+          for index, line in enumerate(lines):
+              if "panicked at" in line or line.startswith("error"):
+                  message = " ".join(lines[index:index + 3]).replace("%", "%25")
+                  print(f"::error title=Rust workspace tests::{message}")
+          PYTEST
+            exit 1
+          fi
       - run: npm run tauri build -- --debug --bundles ${{ matrix.bundle }}
         env:
           CARGO_PROFILE_DEV_DEBUG: 0

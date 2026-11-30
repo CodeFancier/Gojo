@@ -12,8 +12,7 @@ use tempfile::tempdir;
 
 fn git(repo: &Path, args: &[&str]) {
     let output = Command::new("git")
-        .arg("-C")
-        .arg(repo)
+        .current_dir(repo)
         .args(args)
         .output()
         .unwrap();

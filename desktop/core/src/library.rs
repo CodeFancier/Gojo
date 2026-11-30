@@ -74,8 +74,7 @@ fn checked(output: Output) -> io::Result<String> {
 fn git(repo: &Path, args: &[&str]) -> io::Result<String> {
     checked(
         Command::new("git")
-            .arg("-C")
-            .arg(repo)
+            .current_dir(repo)
             .args(args)
             .env("GIT_TERMINAL_PROMPT", "0")
             .output()?,
@@ -261,7 +260,7 @@ impl Library {
         if shared {
             return link_repository(repo, dest);
         }
-        clone_into(repo.as_os_str(), &dest)
+        clone_into(dunce::simplified(&repo).as_os_str(), &dest)
     }
 
     pub fn clone_project(&mut self, url: &str, parent: &Path, name: &str) -> io::Result<()> {
@@ -304,7 +303,7 @@ fn clone_into(source: &OsStr, dest: &Path) -> io::Result<()> {
                 "--",
             ])
             .arg(source)
-            .arg(&clone)
+            .arg(dunce::simplified(&clone))
             .env("GIT_TERMINAL_PROMPT", "0")
             .output()?,
     )?;
