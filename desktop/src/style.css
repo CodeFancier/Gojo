@@ -1,20 +1,163 @@
-:root { color-scheme: light dark; font: 16px/1.5 Inter,system-ui,sans-serif; color: CanvasText; background: Canvas }
-* { box-sizing: border-box }
-body { margin: 0 }
-main { max-width: 900px; padding: clamp(20px,6vw,64px); margin: auto }
-header, .entry, article { display:flex; align-items:center; gap:12px }
-header { border-bottom: 1px solid GrayText; padding-bottom:18px }
-header strong { font-size:24px; letter-spacing:-1px }
-header span, small { color:GrayText }
-h1 { margin:40px 0 24px; font-size:36px }
-label, small { display:block }
-.entry { margin-top:8px }
-input, button { font:inherit; padding:8px 14px; border:1px solid GrayText; border-radius:7px }
-input { flex:1; min-width:0 }
-button { cursor:pointer }
-.primary { background:#275748; color:white }
-article { border-top:1px solid GrayText; padding:16px 0; flex-wrap:wrap }
-article div { flex:1; min-width:min(180px,100%); overflow-wrap:anywhere }
-#status { min-height:1.5em }
-dialog { border:1px solid GrayText; border-radius:12px; max-width:min(460px,90vw); overflow-wrap:anywhere }
-dialog::backdrop { background:#0006 }
+:root {
+  color-scheme: light dark;
+  font:
+    15px/1.5 Inter,
+    system-ui,
+    sans-serif;
+  color: CanvasText;
+  background: Canvas;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+#shell {
+  display: grid;
+  grid-template-columns: minmax(190px, 24%) 1fr;
+  min-height: 100vh;
+}
+aside {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px 16px;
+  background: color-mix(in srgb, Canvas 94%, #50786c);
+  border-right: 1px solid color-mix(in srgb, GrayText 35%, transparent);
+}
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+header b {
+  font-size: 27px;
+  letter-spacing: -1.5px;
+}
+.section-title,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.section-title {
+  justify-content: space-between;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0 0 8px;
+}
+h1 {
+  font-size: 31px;
+}
+h2 {
+  font-size: 17px;
+}
+h3 {
+  font-size: 16px;
+}
+main {
+  padding: clamp(20px, 4vw, 48px);
+  min-width: 0;
+}
+nav,
+footer {
+  display: grid;
+  gap: 5px;
+}
+footer {
+  margin-top: auto;
+  padding-top: 32px;
+}
+button,
+input,
+select {
+  font: inherit;
+  padding: 7px 11px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, GrayText 50%, transparent);
+}
+button {
+  cursor: pointer;
+}
+nav button,
+footer button,
+aside > button {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+button[aria-current="true"],
+button.primary {
+  background: #205c49;
+  color: white;
+}
+.path,
+small {
+  display: block;
+  color: GrayText;
+  overflow-wrap: anywhere;
+}
+.path {
+  margin-bottom: 20px;
+}
+article {
+  margin-top: 16px;
+  border: 1px solid color-mix(in srgb, GrayText 40%, transparent);
+  border-radius: 9px;
+  padding: 16px;
+}
+article .actions,
+article section,
+#status {
+  margin-top: 12px;
+}
+#status {
+  overflow-wrap: anywhere;
+}
+dialog {
+  width: min(500px, 90vw);
+  border: 1px solid GrayText;
+  border-radius: 12px;
+  padding: 24px;
+}
+dialog::backdrop {
+  background: #0007;
+}
+label {
+  display: block;
+  margin: 16px 0;
+}
+input,
+select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 620px) {
+  #shell {
+    grid-template-columns: 1fr;
+  }
+  aside {
+    padding: 12px;
+  }
+  header,
+  footer {
+    margin: 0;
+  }
+  footer {
+    padding: 0;
+    display: flex;
+  }
+  nav {
+    grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  }
+}

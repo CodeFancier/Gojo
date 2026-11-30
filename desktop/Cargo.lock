@@ -1125,6 +1125,8 @@ name = "gojo-desktop"
 version = "0.1.0"
 dependencies = [
  "gojo-workspaces",
+ "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
 ]
@@ -1135,6 +1137,7 @@ version = "0.1.0"
 dependencies = [
  "junction",
  "serde",
+ "serde_json",
  "tempfile",
  "uuid",
 ]

@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod workbench;
 use gojo_workspaces::{self as spaces, Workspace};
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
@@ -28,6 +29,7 @@ fn open_terminal(app: AppHandle, id: String) -> Result<(), String> {
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            workbench::workbench,
             workspaces,
             create_workspace,
             remove_workspace,

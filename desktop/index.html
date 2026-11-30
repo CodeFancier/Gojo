@@ -1,14 +1,41 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gojo · 工作区</title><link rel="stylesheet" href="/src/style.css"></head>
-<body><main>
-<header><strong>Gojo</strong><span>本地工作台</span></header>
-<h1>工作区</h1>
-<form><label for="repository">Git 仓库的绝对路径</label>
-<div class="entry"><input id="repository" required spellcheck="false" autocomplete="off"><button class="primary">创建工作区</button></div>
-</form>
-<p id="status" role="status"></p>
-<section aria-label="已创建的工作区" id="spaces"></section>
-<dialog><h2>移除这个工作区？</h2><p id="confirm-path"></p><p>源仓库和未提交的改动将保留。</p>
-<form method="dialog"><button value="cancel" autofocus>取消</button> <button value="remove">移除工作区</button></form></dialog>
-</main><script type="module" src="/src/main.ts"></script></body></html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Gojo · 编码空间</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="shell">
+      <aside>
+        <header><b>Gojo</b><small>本地工作台</small></header>
+        <button id="pool">公共项目</button>
+        <div class="section-title">
+          <h2>编码空间</h2>
+          <button id="create" aria-label="创建编码空间">＋</button>
+        </div>
+        <nav id="spaces" aria-label="编码空间"></nav>
+        <footer>
+          <button id="register">登记已有空间</button
+          ><button id="import">导入 Swift 索引</button>
+        </footer>
+      </aside>
+      <main>
+        <div id="content"></div>
+        <p role="status" id="status"></p>
+      </main>
+    </div>
+    <dialog>
+      <form id="editor">
+        <h2></h2>
+        <div id="fields"></div>
+        <div class="actions">
+          <button type="button" id="cancel">取消</button
+          ><button class="primary" id="submit">保存</button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

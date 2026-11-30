@@ -1,3 +1,5 @@
+pub mod history;
+pub mod library;
 use serde::Serialize;
 use std::{
     fs, io,
@@ -114,7 +116,10 @@ pub fn remove(root: &Path, id: &str) -> io::Result<()> {
 pub fn open_terminal(root: &Path, id: &str) -> io::Result<()> {
     let link = workspace_dir(root, id)?.join("repository");
     fs::read_link(&link)?;
-    let cwd = fs::canonicalize(link)?;
+    terminal_at(&fs::canonicalize(link)?)
+}
+
+pub fn terminal_at(cwd: &Path) -> io::Result<()> {
     #[cfg(target_os = "macos")]
     {
         let status = Command::new("/usr/bin/open")
