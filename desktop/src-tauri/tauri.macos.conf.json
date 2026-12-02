@@ -1,5 +1,6 @@
 {
   "productName": "Gojo Desktop",
+  "app": { "macOSPrivateApi": true },
   "bundle": {
     "macOS": { "signingIdentity": "-" }
   }

@@ -15,11 +15,13 @@ Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 $nameProperty = [System.Windows.Automation.AutomationElement]::NameProperty
 $descendants = [System.Windows.Automation.TreeScope]::Descendants
+$pool = [System.Windows.Automation.PropertyCondition]::new($nameProperty, '公共空间')
 $register = [System.Windows.Automation.PropertyCondition]::new($nameProperty, '登记本地仓库')
 $browse = [System.Windows.Automation.PropertyCondition]::new($nameProperty, '选择文件夹…')
 $process = Start-Process -FilePath $app -PassThru
 try {
     $deadline = [DateTime]::UtcNow.AddSeconds(60)
+    $openedPool = $false
     $openedForm = $false
     do {
         $process.Refresh()
@@ -28,6 +30,12 @@ try {
             $window = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
             if ($openedForm) {
                 if ($window.FindFirst($descendants, $browse)) { return }
+            } elseif (-not $openedPool) {
+                $button = $window.FindFirst($descendants, $pool)
+                if ($button -and $button.Current.IsEnabled) {
+                    $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                    $openedPool = $true
+                }
             } else {
                 $button = $window.FindFirst($descendants, $register)
                 if ($button -and $button.Current.IsEnabled) {

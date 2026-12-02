@@ -1,21 +1,15 @@
 /// <reference types="vite/client" />
-import wordmark from "../../BrandAssets/exports/wordmark/gojo-wordmark.png?url";
+import { createElement } from "react";
+import * as dockIcons from "lucide-react";
+import { createRoot } from "react-dom/client";
+import { MagnifyingDock, type DockItem } from "./components/MagnifyingDock";
 import {
   ArrowDownToLine,
-  ArrowLeft,
-  ArrowUpRight,
-  ChevronRight,
+  Check,
   FolderGit2,
-  FolderInput,
   GitBranch,
-  Globe,
-  History as HistoryIcon,
   Link2,
-  Link2Off,
-  Plus,
-  RefreshCw,
   SquareTerminal,
-  Unplug,
   type IconNode,
 } from "lucide";
 import { basename, icon, node } from "./ui";
@@ -63,20 +57,23 @@ let route: "shelf" | "pool" | "space" = "shelf";
 let selected = "",
   focusedSpace: string | undefined,
   busy = false;
+let unmountShelf: (() => void) | undefined;
 let renderedRoute: string | undefined;
-field<HTMLImageElement>("wordmark").src = wordmark;
+const dock = createRoot(field("dock"));
+let selectedRepo = "";
+
+function renderDock(items: DockItem[], active?: string) {
+  dock.render(createElement(MagnifyingDock, {
+    key: items.map(item => item.key).join("/"),
+    items, active,
+    onSelect: (item: DockItem) => void run(item.run),
+  }));
+}
 
 const actionIcons: Record<string, IconNode> = {
   登记本地仓库: FolderGit2,
   克隆远端仓库: ArrowDownToLine,
-  加入公共项目: Plus,
-  切换分支: GitBranch,
-  同步: RefreshCw,
-  解除链接: Link2Off,
-  取消登记: Unplug,
   打开终端: SquareTerminal,
-  会话与记忆: HistoryIcon,
-  继续会话: ArrowUpRight,
 };
 async function run(task: () => Promise<void>) {
   if (busy) return;
@@ -109,15 +106,11 @@ function button(label: string, task: () => Promise<void>) {
   b.onclick = () => void run(task);
   return b;
 }
-function bind(id: string, task: () => Promise<void>) {
-  field(id).onclick = () => void run(task);
-}
-function heading(title: string, sub: string) {
+function heading(title: string) {
   const h = node("h1", title);
   h.tabIndex = -1;
-  const p = node("p", sub);
-  p.className = "path";
-  content.replaceChildren(h, p);
+  content.replaceChildren(h);
+
 }
 interface Prompt {
   label: string;
@@ -129,6 +122,7 @@ async function ask(
   title: string,
   fields: Prompt[],
   submit: string,
+  description?: HTMLElement,
 ): Promise<string[] | null> {
   dialog.querySelector("h2")!.textContent = title;
   const controls = fields.map((f, index) => {
@@ -181,6 +175,7 @@ async function ask(
     return { group, input };
   });
   field("fields").replaceChildren(...controls.map((c) => c.group));
+  if (description) field("fields").prepend(description);
   field("submit").textContent = submit;
   field<HTMLFormElement>("editor").onsubmit = (e) => {
     e.preventDefault();
@@ -204,16 +199,12 @@ async function refresh() {
   const changed = key !== renderedRoute;
   renderedRoute = key;
   field("shell").dataset.route = route;
-  field("tray").hidden = route === "pool";
-  field("breadcrumb").textContent =
-    route === "shelf"
-      ? "工作台"
-      : route === "pool"
-        ? "公共空间"
-        : basename(selected);
-  field("project-count").textContent = catalog.projects.length + " 个公共项目";
+  if (changed) selectedRepo = "";
+  if (route !== "space") renderDock(homeDock, route);
+  unmountShelf?.();
+  unmountShelf = undefined;
   if (route === "shelf") {
-    mountShelf(content, {
+    unmountShelf = mountShelf(content, {
       spaces: catalog.spaces,
       focused: focusedSpace,
       onFocus: (path) => {
@@ -256,11 +247,10 @@ async function registerProject() {
 }
 
 async function poolView() {
-  heading("公共空间", "登记常用的本地 Git 仓库，按任务加入编码空间。");
+  heading("公共空间");
   const actions = node("div");
   actions.className = "actions page-actions";
   actions.append(button("登记本地仓库", registerProject));
-  content.append(actions);
   actions.append(
     button("克隆远端仓库", async () => {
       const a = await ask(
@@ -285,13 +275,15 @@ async function poolView() {
   );
   const projects = node("div");
   projects.className = "project-grid";
-  content.append(projects);
   if (!catalog.projects.length) {
-    const empty = node("p", "暂无公共项目");
-    empty.className = "empty-message";
-    empty.prepend(icon(FolderGit2));
+    const empty = node("div");
+    empty.className = "empty-message pool-empty";
+    empty.append(icon(FolderGit2), node("strong", "暂无公共项目"), actions);
     projects.append(empty);
+  } else {
+    content.append(actions);
   }
+  content.append(projects);
   for (const path of catalog.projects) {
     const card = node("article");
     card.append(
@@ -318,150 +310,169 @@ async function poolView() {
     content.append(row);
   }
 }
-async function spaceView(space: string) {
-  heading(basename(space), space);
-  const actions = node("div");
-  actions.className = "actions page-actions";
-  content.append(actions);
-  actions.append(
-    button("加入公共项目", async () => {
-      if (!catalog.projects.length)
-        throw new Error("请先在「公共项目」中登记 Git 仓库。");
-      const a = await ask(
-        "加入公共项目",
-        [
-          { label: "项目", options: catalog.projects.map((p) => [p, p]) },
-          {
-            label: "加入方式",
-            options: [
-              ["link", "目录链接 · 共用源仓库"],
-              ["clone", "Git 克隆 · 独立开发"],
-            ],
-          },
+async function attachProject(space: string) {
+  if (!catalog.projects.length)
+    throw new Error("请先在「公共项目」中登记 Git 仓库。");
+  const a = await ask(
+    "加入公共项目",
+    [
+      { label: "项目", options: catalog.projects.map((p) => [p, p]) },
+      {
+        label: "加入方式",
+        options: [
+          ["link", "目录链接 · 共用工作目录"],
+          ["clone", "Git 克隆 · 独立工作目录"],
         ],
-        "加入",
-      );
-      if (!a) return;
-      await api({
-        type: "attach",
-        space,
-        project: a[0],
-        shared: a[1] === "link",
-      });
-      await refresh();
-    }),
-    button("取消登记", async () => {
-      if (!(await ask("取消登记并保留全部文件？", [], "取消登记"))) return;
-      await api({ type: "forget_space", path: space });
-      selected = "";
-      route = "shelf";
-      await refresh();
-    }),
+      },
+    ],
+    "加入",
   );
+  if (!a) return;
+  await api({
+    type: "attach",
+    space,
+    project: a[0],
+    shared: a[1] === "link",
+  });
+  await refresh();
+}
+
+async function forgetSpace(space: string) {
+  if (!(await ask(`取消登记「${basename(space)}」并保留全部文件？`, [], "取消登记"))) return;
+  await api({ type: "forget_space", path: space });
+  selected = "";
+  await backToShelf();
+}
+
+async function showHistory(space: string, name: string) {
+  const op = (operation: Action) => ({ type: "member", space, name, operation });
+  const history = await api<History>(op({ type: "history" }));
+  const notes = node("div");
+  for (const [file, text] of history.memory) {
+    const detail = node("details");
+    detail.append(node("summary", file), node("pre", text));
+    notes.append(detail);
+  }
+  if (!history.sessions.length && !history.memory.length) {
+    notes.textContent = "这个项目还没有本地会话或记忆。";
+  }
+  const sessions = history.sessions.map((session, i): [string, string] =>
+    [String(i), session.agent + " · " + session.title]);
+  const answer = await ask(name + " · 会话与记忆",
+    sessions.length ? [{ label: "会话", options: sessions }] : [],
+    sessions.length ? "继续会话" : "关闭", notes);
+  if (answer && sessions.length) {
+    const session = history.sessions[Number(answer[0])];
+    await api(op({ type: "resume", agent: session.agent, id: session.id }));
+  }
+}
+
+function memberTools(space: string, m: Member, git?: State): DockItem[] {
+  const op = (operation: Action) => api<void>({ type: "member", space, name: m.name, operation });
+  const tools: DockItem[] = [
+    { key: "terminal", label: "打开终端", Icon: dockIcons.SquareTerminal, run: () => op({ type: "terminal" }) },
+    { key: "history", label: "会话与记忆", Icon: dockIcons.History, run: () => showHistory(space, m.name) },
+  ];
+  if (git) {
+    tools.push({ key: "sync", label: "同步", Icon: dockIcons.RefreshCw, run: async () => {
+      await op({ type: "pull" });
+      await refresh();
+      status.textContent = m.name + " 已同步";
+    } });
+    const branches = git.branches.filter(ref => ref !== git.branch);
+    if (branches.length) tools.push({
+      key: "switch", label: "切换分支", Icon: dockIcons.GitBranch, run: async () => {
+        const answer = await ask(m.name + " · 切换分支", [{
+          label: "从 " + git.branch + " 切换到", options: branches.map(ref => [ref, ref]),
+        }], "切换");
+        if (answer) {
+          await op({ type: "switch", branch: answer[0] });
+          await refresh();
+        }
+      },
+    });
+  }
+  if (m.shared) tools.push({ key: "unlink", label: "解除链接", Icon: dockIcons.Link2Off, run: async () => {
+    if (await ask(`解除「${m.name}」的链接并保留源仓库？`, [], "解除链接")) {
+      await api({ type: "unlink", space, name: m.name });
+      await refresh();
+    }
+  } });
+  return tools;
+}
+
+async function spaceView(space: string) {
+  const back: DockItem = { key: "back", label: "返回项目切换", Icon: dockIcons.ArrowLeft, run: backToShelf };
+  const add: DockItem = { key: "attach", label: "加入公共项目", Icon: dockIcons.FolderPlus, run: () => attachProject(space) };
+  const forget: DockItem = { key: "forget", label: "取消登记空间", Icon: dockIcons.FolderMinus, run: () => forgetSpace(space) };
+  const spaceDock = (memberItems: DockItem[] = []) => renderDock([back, add, ...memberItems, forget]);
+  spaceDock();
+  const header = node("header");
+  header.className = "space-heading";
+  const title = node("h1", basename(space));
+  title.tabIndex = -1;
+  const path = node("small", space);
+  path.title = space;
+  header.append(title, path);
+  content.replaceChildren(header);
   const members = await api<Member[]>({ type: "members", space });
   const grid = node("div");
   grid.className = "member-grid";
+  grid.setAttribute("role", "radiogroup");
+  grid.setAttribute("aria-label", "选择操作的仓库");
   content.append(grid);
   if (!members.length) {
-    const empty = node("p", "当前空间还没有成员仓库。");
+    const empty = node("p", "暂无成员仓库");
     empty.className = "empty-message";
     empty.prepend(icon(FolderGit2));
     grid.append(empty);
+    return;
   }
+  if (!members.some(m => m.name === selectedRepo)) selectedRepo = members[0].name;
   for (const m of members) {
-    const card = node("article");
+    const card = node("label");
+    card.className = "member-card";
+    const pick = node("input");
+    pick.type = "radio";
+    pick.name = "space-member";
+    pick.className = "sr-only";
+    pick.checked = selectedRepo === m.name;
+    pick.setAttribute("aria-label", m.name);
+    const kind = node("span");
+    kind.className = "member-kind";
+    kind.title = m.shared ? "共享链接" : "独立仓库";
+    kind.setAttribute("role", "img");
+    kind.setAttribute("aria-label", kind.title);
+    kind.append(icon(m.shared ? Link2 : FolderGit2));
+    const body = node("span");
     const summary = node("small");
-    const op = <T>(operation: Action) =>
-      api<T>({ type: "member", space, name: m.name, operation });
-    const controls = node("div");
-    controls.className = "actions";
-    const name = node("h3", m.name);
-    name.prepend(icon(m.shared ? Link2 : FolderGit2));
-    card.append(name, summary, controls);
+    summary.className = "git-summary";
+    body.append(node("strong", m.name), summary);
+    const mark = node("span");
+    mark.className = "selection-mark";
+    mark.append(icon(Check));
+    card.append(pick, kind, body, mark);
     grid.append(card);
+    let git: State | undefined;
     try {
-      const git = await op<State>({ type: "status" });
-      const branch = node("code", git.branch);
+      git = await api<State>({ type: "member", space, name: m.name, operation: { type: "status" } });
+      const branch = node("span", git.branch);
       branch.prepend(icon(GitBranch));
       const state = node("span", git.dirty ? "有本地改动" : "工作树干净");
       state.className = git.dirty ? "git-state dirty" : "git-state";
-      summary.className = "git-summary";
-      summary.append(
-        node("span", m.shared ? "共享链接" : "独立仓库"),
-        branch,
-        state,
-      );
-      controls.append(
-        button("切换分支", async () => {
-          if (!git.branches.length) throw new Error("当前仓库还没有本地分支。");
-          const a = await ask(
-            "切换本地分支",
-            [{ label: "分支", options: git.branches.map((b) => [b, b]) }],
-            "切换",
-          );
-          if (a) {
-            await op({ type: "switch", branch: a[0] });
-            await refresh();
-          }
-        }),
-        button("同步", async () => {
-          await op({ type: "pull" });
-          await refresh();
-          status.textContent = "已同步";
-        }),
-      );
+      summary.append(branch, state);
     } catch (e) {
       summary.textContent = String(e);
     }
-    if (m.shared)
-      controls.append(
-        button("解除链接", async () => {
-          if (await ask("解除这个成员的链接并保留源仓库？", [], "解除链接")) {
-            await api({ type: "unlink", space, name: m.name });
-            await refresh();
-          }
-        }),
-      );
-    controls.append(
-      button("打开终端", () => op({ type: "terminal" })),
-      button("会话与记忆", async () => {
-        const history = await op<History>({ type: "history" });
-        const details = node("section");
-        for (const s of history.sessions) {
-          const row = node("p", s.agent + " · " + s.title + " ");
-          row.append(
-            button("继续会话", () =>
-              op({ type: "resume", agent: s.agent, id: s.id }),
-            ),
-          );
-          details.append(row);
-        }
-        for (const [file, text] of history.memory) {
-          const doc = node("details");
-          doc.append(node("summary", file), node("pre", text));
-          details.append(doc);
-        }
-        if (!history.sessions.length && !history.memory.length)
-          details.textContent = "这个项目还没有本地会话或记忆。";
-        card.querySelector("section")?.remove();
-        card.append(details);
-      }),
-    );
+    const selectMember = () => {
+      selectedRepo = m.name;
+      spaceDock(memberTools(space, m, git));
+    };
+    pick.onchange = selectMember;
+    if (pick.checked) selectMember();
   }
 }
-bind("home", async () => {
-  route = "shelf";
-  await refresh();
-});
-bind("back", async () => {
-  route = "shelf";
-  await refresh();
-});
-bind("quick-register", registerProject);
-bind("pool", async () => {
-  route = "pool";
-  await refresh();
-});
+
 async function createSpace() {
   const a = await ask(
     "创建编码空间",
@@ -479,7 +490,7 @@ async function createSpace() {
     await refresh();
   }
 }
-bind("register", async () => {
+async function registerSpace() {
   const a = await ask(
     "登记已有编码空间",
     [{ label: "包含成员仓库的目录", picker: "folder" }],
@@ -491,8 +502,8 @@ bind("register", async () => {
     route = "shelf";
     await refresh();
   }
-});
-bind("import", async () => {
+}
+async function importIndex() {
   const a = await ask(
     "导入 Swift 版空间与公共项目",
     [
@@ -511,33 +522,20 @@ bind("import", async () => {
       ? "已导入可用目录，以下路径不可用：" + missing.join("、")
       : "导入完成";
   }
-});
-field("register").prepend(icon(FolderInput));
-field("import").prepend(icon(ArrowDownToLine));
-field("back").prepend(icon(ArrowLeft));
-field("quick-register").prepend(icon(Plus));
-field("pool").querySelector(".tray-icon")!.append(icon(Globe));
-field("pool").querySelector(".tray-arrow")!.append(icon(ChevronRight));
-document.addEventListener("keydown", (event) => {
-  if (
-    route !== "shelf" ||
-    busy ||
-    dialog.open ||
-    event.altKey ||
-    event.metaKey ||
-    event.ctrlKey
-  )
-    return;
-  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-  const step = event.key === "ArrowLeft" ? "-1" : "1";
-  const b = content.querySelector<HTMLButtonElement>(
-    '[data-step="' + step + '"]',
-  );
-  if (!b || b.disabled) return;
-  event.preventDefault();
-  b.click();
-  content
-    .querySelector<HTMLButtonElement>('[data-slot="center"]')
-    ?.focus({ preventScroll: true });
-});
+}
+async function backToShelf() {
+  route = "shelf";
+  await refresh();
+}
+
+/* the dock's set; the icon bar (GlassIconBar.tsx) carries the same
+   five: they are the same navigation in two different materials */
+const homeDock: DockItem[] = [
+  { key: "shelf", label: "项目切换", Icon: dockIcons.Layers, run: backToShelf },
+  { key: "pool", label: "公共空间", Icon: dockIcons.Globe, run: async () => { route = "pool"; await refresh(); } },
+  { key: "create", label: "新建空间", Icon: dockIcons.Plus, run: createSpace },
+  { key: "register", label: "登记已有空间", Icon: dockIcons.FolderInput, run: registerSpace },
+  { key: "import", label: "导入 Swift 索引", Icon: dockIcons.Download, run: importIndex },
+];
+renderDock(homeDock, "shelf");
 void run(refresh);

@@ -46,13 +46,17 @@ jobs:
             options+=(--config "$(node -p 'JSON.stringify({version: process.env.GITHUB_REF_NAME.slice(1)})')")
           fi
           npm run tauri build -- --ci --target "$TARGET" --bundles "$BUNDLE" "${options[@]}" -- --locked
-      - name: Verify both Mac architectures
+      - name: Verify macOS architectures, signature and release version
         if: runner.os == 'macOS'
         run: |
           app="target/universal-apple-darwin/release/bundle/macos/Gojo Desktop.app"
           binary=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
           lipo "$app/Contents/MacOS/$binary" -verify_arch arm64 x86_64
           codesign --verify --deep --strict "$app"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")
+            [[ "v$version" == "$GITHUB_REF_NAME" ]]
+          fi
       - name: Test Windows installation
         if: runner.os == 'Windows'
         run: ./scripts/test-windows-install.ps1 -BundleDir target/x86_64-pc-windows-msvc/release/bundle/nsis
@@ -69,6 +73,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: release-*
@@ -82,9 +87,18 @@ jobs:
           mac=(installers/*.dmg)
           windows=(installers/*-setup.exe)
           [[ ${#mac[@]} == 1 && ${#windows[@]} == 1 ]]
+          awk -v heading="## $GITHUB_REF_NAME 更新" '
+            $0 == heading { section = 1; next }
+            /^## / { section = 0 }
+            section && /^- / { print }
+          ' README.md > "$RUNNER_TEMP/release-notes.md"
+          notes=(--generate-notes)
+          if [[ -s "$RUNNER_TEMP/release-notes.md" ]]; then
+            notes=(--notes-file "$RUNNER_TEMP/release-notes.md" --generate-notes)
+          fi
           if ! draft=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft'); then
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --draft --title "Gojo $GITHUB_REF_NAME" --generate-notes --verify-tag
+              --draft --title "Gojo $GITHUB_REF_NAME" "${notes[@]}" --verify-tag
           elif [[ "$draft" != true ]]; then
             echo "Release $GITHUB_REF_NAME is already published."
             exit 1

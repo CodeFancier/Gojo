@@ -10,34 +10,10 @@
   </head>
   <body>
     <div id="shell" data-route="shelf">
-      <header class="topbar">
-        <button
-          id="home"
-          class="brand"
-          aria-label="返回工作台"
-          title="返回工作台"
-        >
-          <img id="wordmark" alt="Gojo" />
-        </button>
-        <button id="back" aria-label="返回编码空间">工作台</button>
-        <span id="breadcrumb">工作台</span>
-        <div class="toolbar">
-          <button id="register">登记已有空间</button>
-          <button id="import">导入 Swift 索引</button>
-        </div>
-      </header>
-      <main id="content"></main>
+      <div class="window-grip" data-tauri-drag-region aria-hidden="true"></div>
+      <main id="content" data-tauri-drag-region></main>
       <p role="status" id="status"></p>
-      <footer id="tray">
-        <button id="pool" class="tray-link" aria-label="打开公共空间">
-          <span class="tray-icon" aria-hidden="true"></span>
-          <span
-            ><strong>公共空间</strong><small id="project-count"></small
-          ></span>
-          <span class="tray-arrow" aria-hidden="true"></span>
-        </button>
-        <button id="quick-register">登记本地仓库</button>
-      </footer>
+      <footer id="dock" data-surface="glass" data-tauri-drag-region></footer>
     </div>
     <dialog aria-labelledby="dialog-title">
       <form id="editor">
