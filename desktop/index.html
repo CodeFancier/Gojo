@@ -12,18 +12,21 @@
     <div id="shell" data-route="shelf">
       <div class="window-grip" data-tauri-drag-region aria-hidden="true"></div>
       <main id="content" data-tauri-drag-region></main>
-      <p role="status" id="status"></p>
-      <footer id="dock" data-surface="glass" data-tauri-drag-region></footer>
+      <div class="window-bottom">
+        <p role="status" id="status"></p>
+        <footer id="dock" class="dock-slot" data-surface="glass" data-tauri-drag-region></footer>
+      </div>
     </div>
     <dialog aria-labelledby="dialog-title">
       <form id="editor">
         <h2 id="dialog-title"></h2>
         <div id="fields"></div>
         <div class="actions dialog-actions">
-          <button type="button" id="cancel">取消</button>
+          <button id="cancel" type="button">取消</button>
           <button class="primary" id="submit">保存</button>
         </div>
       </form>
+      <footer id="dialog-dock" class="window-bottom dock-slot" data-surface="glass" data-tauri-drag-region></footer>
     </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>

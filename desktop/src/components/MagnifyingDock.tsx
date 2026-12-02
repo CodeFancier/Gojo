@@ -6,6 +6,7 @@ export interface DockItem {
   key: string;
   label: string;
   Icon: LucideIcon;
+  disabled?: boolean;
   run: () => Promise<void>;
 }
 
@@ -152,7 +153,7 @@ export function MagnifyingDock({
             chose.current = true;
             const bounds = e.currentTarget.getBoundingClientRect();
             if (e.clientX >= bounds.left && e.clientX <= bounds.right &&
-                e.clientY >= bounds.top && e.clientY <= bounds.bottom) onSelect(items[i]);
+                e.clientY >= bounds.top && e.clientY <= bounds.bottom && !items[i].disabled) onSelect(items[i]);
           }
         }
         down.current = false;
@@ -161,7 +162,7 @@ export function MagnifyingDock({
       onPointerCancelCapture={() => { down.current = false; to(null); }}
       onPointerLeave={(e) => { if (e.pointerType === "mouse" || !down.current) to(null); }}
     >
-      {items.map(({ key, label, Icon }, i) => {
+      {items.map(({ key, label, Icon, disabled }, i) => {
         const d = near === null ? Infinity : Math.abs(i - near);
         /* A raised cosine over the reach, rather than the three
            hand-picked steps this used to carry. Those could not
@@ -177,6 +178,7 @@ export function MagnifyingDock({
           <button
             key={key}
             className="gdock-item"
+            disabled={disabled}
             aria-label={label}
             aria-current={active === key ? "page" : undefined}
             data-near={d <= 1 ? d : undefined}

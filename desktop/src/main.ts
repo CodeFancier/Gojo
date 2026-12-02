@@ -54,18 +54,21 @@ const content = field("content"),
 const dialog = document.querySelector("dialog")!;
 let catalog: Catalog = { projects: [], spaces: [] };
 let route: "shelf" | "pool" | "space" = "shelf";
+let spaceParent: "shelf" | "pool" = "shelf";
 let selected = "",
   focusedSpace: string | undefined,
   busy = false;
 let unmountShelf: (() => void) | undefined;
 let renderedRoute: string | undefined;
 const dock = createRoot(field("dock"));
+const dialogDock = createRoot(field("dialog-dock"));
+const backButton = { key: "back", label: "后退", Icon: dockIcons.ArrowLeft };
 let selectedRepo = "";
 
 function renderDock(items: DockItem[], active?: string) {
   dock.render(createElement(MagnifyingDock, {
     key: items.map(item => item.key).join("/"),
-    items, active,
+    items: [{ ...backButton, disabled: route === "shelf", run: goBack }, ...items], active,
     onSelect: (item: DockItem) => void run(item.run),
   }));
 }
@@ -182,6 +185,10 @@ async function ask(
     dialog.close("ok");
   };
   field("cancel").onclick = () => dialog.close("cancel");
+  dialogDock.render(createElement(MagnifyingDock, {
+    items: [{ ...backButton, run: async () => dialog.close("cancel") }],
+    onSelect: (item: DockItem) => void item.run(),
+  }));
   dialog.returnValue = "cancel";
   const done = new Promise<void>((resolve) =>
     dialog.addEventListener("close", () => resolve(), { once: true }),
@@ -194,7 +201,7 @@ async function ask(
 }
 async function refresh() {
   catalog = await api<Catalog>({ type: "catalog" });
-  if (route === "space" && !catalog.spaces.includes(selected)) route = "shelf";
+  if (route === "space" && !catalog.spaces.includes(selected)) route = spaceParent;
   const key = route === "space" ? selected : route;
   const changed = key !== renderedRoute;
   renderedRoute = key;
@@ -214,9 +221,7 @@ async function refresh() {
       onOpen: (path) =>
         void run(async () => {
           if (!path) return createSpace();
-          selected = path;
-          route = "space";
-          await refresh();
+          await openSpace(path);
         }),
     });
   } else if (route === "pool") await poolView();
@@ -341,7 +346,7 @@ async function forgetSpace(space: string) {
   if (!(await ask(`取消登记「${basename(space)}」并保留全部文件？`, [], "取消登记"))) return;
   await api({ type: "forget_space", path: space });
   selected = "";
-  await backToShelf();
+  await goBack();
 }
 
 async function showHistory(space: string, name: string) {
@@ -402,10 +407,9 @@ function memberTools(space: string, m: Member, git?: State): DockItem[] {
 }
 
 async function spaceView(space: string) {
-  const back: DockItem = { key: "back", label: "返回项目切换", Icon: dockIcons.ArrowLeft, run: backToShelf };
   const add: DockItem = { key: "attach", label: "加入公共项目", Icon: dockIcons.FolderPlus, run: () => attachProject(space) };
   const forget: DockItem = { key: "forget", label: "取消登记空间", Icon: dockIcons.FolderMinus, run: () => forgetSpace(space) };
-  const spaceDock = (memberItems: DockItem[] = []) => renderDock([back, add, ...memberItems, forget]);
+  const spaceDock = (memberItems: DockItem[] = []) => renderDock([add, ...memberItems, forget]);
   spaceDock();
   const header = node("header");
   header.className = "space-heading";
@@ -480,14 +484,13 @@ async function createSpace() {
     "创建",
   );
   if (a) {
-    selected = await api<string>({
+    const created = await api<string>({
       type: "create_space",
       parent: a[0],
       name: a[1],
     });
-    focusedSpace = selected;
-    route = "space";
-    await refresh();
+    focusedSpace = created;
+    await openSpace(created);
   }
 }
 async function registerSpace() {
@@ -523,15 +526,21 @@ async function importIndex() {
       : "导入完成";
   }
 }
-async function backToShelf() {
-  route = "shelf";
+async function openSpace(path: string) {
+  spaceParent = route === "pool" ? "pool" : "shelf";
+  selected = path;
+  route = "space";
+  await refresh();
+}
+
+async function goBack() {
+  route = route === "space" ? spaceParent : "shelf";
   await refresh();
 }
 
 /* the dock's set; the icon bar (GlassIconBar.tsx) carries the same
    five: they are the same navigation in two different materials */
 const homeDock: DockItem[] = [
-  { key: "shelf", label: "项目切换", Icon: dockIcons.Layers, run: backToShelf },
   { key: "pool", label: "公共空间", Icon: dockIcons.Globe, run: async () => { route = "pool"; await refresh(); } },
   { key: "create", label: "新建空间", Icon: dockIcons.Plus, run: createSpace },
   { key: "register", label: "登记已有空间", Icon: dockIcons.FolderInput, run: registerSpace },

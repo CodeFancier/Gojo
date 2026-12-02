@@ -109,15 +109,20 @@ h3 {
 }
 #shell {
   height: 100dvh;
-  display: flex;
-  flex-direction: column;
   overflow-x: clip;
   position: relative;
 }
 
-.window-grip {
-  height: 28px;
-  flex: none;
+#shell, dialog[open] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
+}
+.window-grip { grid-row: 1; }
+#content, #editor { grid-row: 2; }
+.window-bottom {
+  grid-row: 3;
+  align-self: end;
+  min-width: 0;
 }
 
 .sr-only {
@@ -141,7 +146,6 @@ h3 {
   margin: 0 auto;
   max-width: 1540px;
   min-height: 0;
-  flex: 1;
   padding: 32px clamp(20px, 5vw, 65px);
   overflow: auto;
   overflow-wrap: anywhere;
@@ -156,6 +160,9 @@ h3 {
 }
 #shell[data-route="pool"] #content {
   max-width: 980px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 /* CardSwap supplies the transform for each slot in the stack. */
 .stage {
@@ -316,12 +323,11 @@ h3 {
   font: 12px var(--mono);
   font-variant-numeric: tabular-nums;
 }
-.carousel-controls, #dock {
+.carousel-controls, .dock-slot {
   -webkit-user-select: none;
   user-select: none;
 }
-#dock {
-  flex: none;
+.dock-slot {
   display: flex;
   justify-content: center;
   padding: 36px 4px 18px;
@@ -352,6 +358,7 @@ article small {
 .pool-empty {
   width: fit-content;
   max-width: 100%;
+  justify-self: center;
   align-content: center;
 }
 .pool-empty .page-actions {
@@ -368,6 +375,9 @@ button.primary,
   background: #164140;
   border-color: #39716a;
   color: #b9f7e9;
+}
+.project-grid, [data-route="pool"] #content > article {
+  width: 100%;
 }
 .project-grid {
   display: grid;
@@ -413,7 +423,8 @@ article .icon {
   padding: 12px clamp(18px, 4vw, 40px);
 }
 .space-heading {
-  align-self: flex-start;
+  align-self: center;
+  text-align: center;
   max-width: 100%;
   padding: 8px 14px;
   border-radius: 14px;
@@ -549,8 +560,24 @@ article .icon {
   overflow-wrap: anywhere;
 }
 dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+body:has(dialog[open]) #dock { visibility: hidden; }
+#editor {
+  justify-self: center;
   width: min(455px, 92vw);
-  max-height: 85vh;
+  min-height: 0;
+  max-height: 100%;
+  overflow: auto;
   padding: 25px;
   border: 1px solid #516689;
   border-radius: 16px;
@@ -558,7 +585,7 @@ dialog {
   background: linear-gradient(145deg, #21324c, #152136);
   box-shadow: 0 26px 90px #030916a8;
 }
-dialog[open] {
+dialog[open] #editor {
   animation: sheet-in 0.22s var(--spring);
 }
 dialog::backdrop {
@@ -609,7 +636,6 @@ pre {
   overflow-wrap: anywhere;
 }
 @media (max-height: 560px) {
-  .window-grip { height: 14px; }
   .stage {
     min-height: 283px;
   }
@@ -623,7 +649,7 @@ pre {
     padding: 12px 18px;
     gap: 5px;
   }
-  #dock { padding-block: 22px 10px; }
+  .dock-slot { padding-block: 22px 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -733,6 +759,8 @@ pre {
 .gdock-item[data-near="0"] { opacity: 1; }
 
 .gdock-item[data-active="true"] { opacity: 1; }
+
+.gdock-item:disabled { opacity: 0.32; cursor: default; }
 
 .gdock-item:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; border-radius: 10px; }
 
