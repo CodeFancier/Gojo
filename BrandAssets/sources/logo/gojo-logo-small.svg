@@ -1,9 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Gojo compact silver icon">
-  <title>Gojo compact silver icon</title>
-  <defs>
-    <linearGradient id="silver" x2=".9" y2=".6"><stop stop-color="#F2F3F6"/><stop offset=".55" stop-color="#A1A9B7"/><stop offset="1" stop-color="#CFD5E1"/></linearGradient>
-  </defs>
-  <rect x="32" y="32" width="960" height="960" rx="218" fill="#101A2B"/>
-  <path d="M738 331 A304 304 0 1 0 760 678 L760 564 H608" fill="none" stroke="url(#silver)" stroke-width="91" stroke-linejoin="round" stroke-linecap="round"/>
-  <circle cx="512" cy="512" r="62" fill="#289AFF"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Gojo small icon</title>
+  <desc id="desc">A solid G and enlarged blue core on an ink tile.</desc>
+  <rect x="8" y="8" width="240" height="240" rx="55" fill="#182238"/>
+  <path fill="#EDF5FF" d="M204 72 183 94
+        C172 75 158 66 138 66 C102 66 73 94 68 127
+        C62 161 82 185 114 185 C139 185 161 172 175 153
+        H142 L163 124 H217
+        C213 149 202 173 185 190 C165 210 138 221 110 221
+        C63 221 30 188 30 143 C30 87 78 35 136 35
+        C166 35 190 48 204 72 Z"/>
+  <circle cx="121" cy="117" r="17" fill="#68C7FF"/>
 </svg>

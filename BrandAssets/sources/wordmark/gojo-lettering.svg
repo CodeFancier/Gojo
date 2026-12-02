@@ -1,12 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="383" viewBox="0 0 1000 383" role="img" aria-label="Gojo lettering">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="928" height="408" viewBox="134 22 232 102" role="img" aria-label="Gojo lettering">
   <title>Gojo lettering</title>
-  <g transform="translate(-550 -66)">
-    <g fill="none" stroke="#F8FAFC" stroke-width="42" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M824 161 A128 128 0 1 0 831 344 L831 276 L752 276"/>
-      <circle cx="1016" cy="286" r="88"/>
-      <path d="M1178 198 L1178 350 C1178 397 1152 421 1110 421"/>
-      <circle cx="1390" cy="286" r="88"/>
+    <g transform="translate(8 0) skewX(-5)" fill="#F5F8FF">
+      <path d="M205 44 195 52 C191 45 185 41 177 41
+               C163 41 153 52 153 67 C153 81 162 91 176 91
+               C184 91 190 88 194 84 V73 H175 L182 63 H207 V90
+               C200 98 189 103 176 103 C154 103 139 88 139 67
+               C139 45 155 29 177 29 C190 29 200 35 205 44 Z"/>
+      <path id="o" fill-rule="evenodd" d="M242 48 C258 48 269 59 269 75
+               C269 91 257 103 241 103 C225 103 214 92 214 76
+               C214 60 226 48 242 48 Z
+               M242 60 C233 60 227 67 227 76 C227 85 232 91 241 91
+               C250 91 256 84 256 75 C256 66 251 60 242 60 Z"/>
+      <path d="M279 49 H292 V98 C292 112 283 119 269 119 H264
+               L265 108 H269 C276 108 279 105 279 98 Z"/>
+      <circle cx="285.5" cy="33" r="7.6" fill="#62BFFF"/>
+      <use xlink:href="#o" x="85"/>
     </g>
-    <circle cx="1178" cy="116" r="22" fill="#3B82F6"/>
-  </g>
 </svg>

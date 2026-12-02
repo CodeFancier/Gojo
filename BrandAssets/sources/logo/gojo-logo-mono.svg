@@ -1,8 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Gojo monochrome tile">
-  <title>Gojo monochrome tile</title>
-  <rect x="32" y="32" width="960" height="960" rx="218" fill="#181818"/>
-  <g fill="none" stroke="#F5F5F5" stroke-width="84" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M738 331 A304 304 0 1 0 760 678 L760 564 H608"/>
-  </g>
-  <circle cx="512" cy="512" r="58" fill="#F5F5F5"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Gojo monochrome icon</title>
+  <desc id="desc">A white G and core on a charcoal tile.</desc>
+  <rect x="8" y="8" width="240" height="240" rx="55" fill="#191919"/>
+  <path fill="#F7F7F7" d="M202 73 184 93
+        C173 73 157 64 138 64 C101 64 71 93 66 127
+        C60 163 81 188 114 188 C141 188 165 173 180 150
+        H145 L164 126 H215
+        C211 150 200 171 184 187 C165 207 138 219 110 219
+        C65 219 32 187 32 143 C32 88 79 37 136 37
+        C165 37 188 50 202 73 Z"/>
+  <circle cx="125" cy="121" r="15" fill="#F7F7F7"/>
 </svg>
