@@ -1,6 +1,6 @@
 # Gojo
 
-<img src="./BrandAssets/exports/logo/color/gojo-logo-256.png" width="96" height="96" alt="Gojo 标志">
+<img src="./BrandAssets/previews/gojo-relief-wordmark.png" width="600" alt="Gojo 浅浮雕折角 G 图标与横版字标">
 
 Gojo 是一个按任务组织 Git 仓库的本地工作区管理器。比如做登录联调时，你可以把前端和后端仓库加入同一个「编码空间」。下次打开这个空间，就能看到两个仓库各自的分支和未提交改动，也能接着上次的 Claude Code 或 Codex 会话继续工作。
 
