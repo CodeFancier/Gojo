@@ -62,25 +62,9 @@ jobs:
           path: desktop/target/${{ matrix.target }}/release/bundle/${{ matrix.installer }}
           if-no-files-found: error
 
-  swift:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Package native Mac app
-        run: |
-          ./Scripts/make-dmg.sh
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            mv Gojo.dmg "Gojo-${GITHUB_REF_NAME#v}.dmg"
-          fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-swift
-          path: 'Gojo*.dmg'
-          if-no-files-found: error
-
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [desktop, swift]
+    needs: desktop
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -95,8 +79,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           shopt -s nullglob
-          installers=(installers/*.dmg installers/*.exe)
-          [[ ${#installers[@]} == 3 ]]
+          mac=(installers/*.dmg)
+          windows=(installers/*-setup.exe)
+          [[ ${#mac[@]} == 1 && ${#windows[@]} == 1 ]]
           if ! draft=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft'); then
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
               --draft --title "Gojo $GITHUB_REF_NAME" --generate-notes --verify-tag
@@ -104,5 +89,5 @@ jobs:
             echo "Release $GITHUB_REF_NAME is already published."
             exit 1
           fi
-          gh release upload "$GITHUB_REF_NAME" "${installers[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$GITHUB_REF_NAME" "${mac[@]}" "${windows[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false

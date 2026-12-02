@@ -24,6 +24,6 @@
 
 ## 导出与打包
 
-在 macOS 项目根目录运行 `Scripts/make-icon.sh`，会从定稿 PNG 生成 16–1024 px 的彩色图标、Mac iconset、两处 ICNS、Windows ICO、Linux PNG 和网页图标。脚本使用系统的 sips、iconutil 及 Python 3。
+在 macOS 项目根目录运行 `Scripts/make-icon.sh`，会从定稿 PNG 生成 16–1024 px 的彩色图标、Mac iconset、ICNS、Windows ICO、Linux PNG 和网页图标。脚本使用系统的 sips、iconutil 及 Python 3。
 
-原生应用从 `Sources/Gojo/Resources/` 读取字标和图标。跨平台桌面版的工具栏读取 `exports/wordmark/gojo-wordmark.png`，打包使用 Tauri 配置中的平台图标。
+Gojo Desktop的工具栏读取 `exports/wordmark/gojo-wordmark.png`，打包使用 Tauri 配置中的平台图标。

@@ -8,12 +8,10 @@ Gojo 是一个按任务组织 Git 仓库的本地工作区管理器。比如做�
 
 ## 下载安装
 
-| 版本 | 平台 | 下载方式 |
-| --- | --- | --- |
-| Gojo Desktop（Rust 跨平台版） | Windows、macOS、Linux | 打开一次成功的构建，在 **Artifacts** 中选择对应平台的开发包。[桌面端构建](https://github.com/CodeFancier/Gojo/actions/workflows/desktop.yml) |
-| Gojo（Swift 原生版） | macOS 13 及以上 | 下载 `Gojo-<版本>.dmg`，打开后将 Gojo 拖入「应用程序」。[正式版下载](https://github.com/CodeFancier/Gojo/releases) |
+Gojo Desktop 是目前维护的 Rust 跨平台版本。使用仓库管理功能前，请先安装 Git。
 
-使用仓库管理功能前，请先安装 Git。Mac 上可以同时安装两个版本。Swift 原生版支持在 Finder 中定位仓库、选择偏好的终端、转换成员模式和迁移编码空间。
+- **Windows 和 macOS** 可在发布页选择 Windows x64 安装程序（`-setup.exe`）或兼容 Apple Silicon 和 Intel Mac 的 Gojo Desktop 磁盘映像（`.dmg`）。[正式版下载](https://github.com/CodeFancier/Gojo/releases)
+- **Linux** 可在成功构建的 **Artifacts** 中下载 Debian 开发包。同一页面也提供 Windows 和 macOS 开发包。[桌面端构建](https://github.com/CodeFancier/Gojo/actions/workflows/desktop.yml)
 
 ## 用 Gojo Desktop 创建第一个编码空间
 
@@ -46,7 +44,7 @@ npm ci
 npm run tauri dev
 ```
 
-维护者可手动运行 Release 工作流试打安装包，从构建记录下载产物。推送版本标签（如 `v1.2.3`）时，工作流会等三个安装包全部构建成功后再一并发布，包括 Windows x64 安装程序（`-setup.exe`）、兼容 Apple Silicon 和 Intel Mac 的 Gojo Desktop DMG，以及 Swift 原生版 DMG。[发布工作流](https://github.com/CodeFancier/Gojo/actions/workflows/release.yml)
+维护者可手动运行 Release 工作流试打安装包，从构建记录下载产物。推送版本标签（如 `v1.2.3`）时，工作流会在 Windows x64 安装程序和 macOS 通用 DMG 均通过验证后一起发布。[发布工作流](https://github.com/CodeFancier/Gojo/actions/workflows/release.yml)
 
 ## 名称与许可
 

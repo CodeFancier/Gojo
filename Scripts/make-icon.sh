@@ -44,7 +44,6 @@ PY
 mkdir -p "$platform/Gojo.iconset" "$colors" "$web" "$desktop"
 cp "$iconset"/*.png "$platform/Gojo.iconset/"
 cp "$tmp/Gojo.icns" "$platform/Gojo.icns"
-cp "$tmp/Gojo.icns" Sources/Gojo/Resources/Gojo.icns
 cp "$tmp/Gojo.ico" "$desktop/icon.ico"
 cp "$tmp/128.png" "$desktop/icon.png"
 for size in 16 32 64 128 256 512 1024; do
